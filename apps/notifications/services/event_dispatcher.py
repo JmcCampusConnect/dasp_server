@@ -6,7 +6,7 @@ template with the canonical name for that content key.
 
 import logging
 import os
-from typing import Any
+from datetime import datetime
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -16,13 +16,18 @@ from django.utils import timezone
 from apps.notifications.models import NotificationChannels, NotificationTemplate
 from apps.workflow.constants import (
     CONTENT_KEY_TEMPLATE_NAMES,
-    DEFAULT_STATUS_MESSAGES,
     NotificationContentKeys,
 )
 
+from .constants import format_action_date
 from .email_dispatcher import send_email
 from .recipient_resolver import ResolvedRecipient, resolve_request_recipient
-from .template_renderer import render_email, validate_status_messages
+from .template_renderer import (
+    WORKFLOW_FOOTER,
+    WORKFLOW_GREETING,
+    extract_workflow_section,
+    render_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,51 +70,41 @@ def build_event_context(
     request_obj,
     recipient: ResolvedRecipient,
     previous_status: str | None = None,
-    remarks: str = "",
     document=None,
+    action_at: datetime | None = None,
 ) -> dict[str, str]:
     """Build the placeholder context for one dispatch."""
-    now = timezone.now()
+    action_at = action_at or timezone.now()
     frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    if request_obj is not None and getattr(request_obj, "id", None):
-        portal_url = f"{frontend_base}/requests/my/{request_obj.id}"
-    else:
-        portal_url = frontend_base
+    portal_url = f"{frontend_base}/layout/my-requests"
 
     service_name = ""
+    department_name = ""
     if request_obj is not None and getattr(request_obj, "service_id", None):
-        service_name = getattr(request_obj.service_id, "name", "") or ""
+        service = request_obj.service_id
+        service_name = getattr(service, "name", "") or ""
+        department = getattr(service, "service_department_id", None)
+        department_name = getattr(department, "name", "") or ""
 
     return {
         "student_name": recipient.student_name or "",
-        "register_number": recipient.register_number or "",
         "request_number": getattr(request_obj, "request_number", "") or "",
         "service_name": service_name,
+        "dept_name": department_name,
         "previous_status": str(previous_status or ""),
         "new_status": str(getattr(request_obj, "current_status", "") or ""),
-        "remarks": str(remarks or ""),
-        "action_date": now.strftime("%Y-%m-%d %H:%M UTC"),
+        "action_date": format_action_date(action_at),
         "document_name": _document_name(document),
         "portal_url": portal_url,
     }
 
 
-def resolve_status_text(template, content_key: str) -> str:
-    """Template override for the key, else the DEFAULT_STATUS_MESSAGES fallback."""
-    messages = getattr(template, "status_messages", None) or {}
-    if isinstance(messages, dict):
-        text = messages.get(content_key)
-        if isinstance(text, str) and text.strip():
-            return text
-    return DEFAULT_STATUS_MESSAGES[content_key]
-
-
 def dispatch_notification(
     request_obj=None,
     content_key: str | None = None,
-    remarks: str = "",
     previous_status: str | None = None,
     document=None,
+    action_at: datetime | None = None,
     request=None,
 ) -> bool:
     """
@@ -132,7 +127,7 @@ def dispatch_notification(
 
         template = get_workflow_template(content_key)
         if template is None:
-            logger.error(
+            logger.warning(
                 "Email skipped: no active EMAIL template exists request_number=%s content_key=%s template_name=%s",
                 request_number,
                 content_key,
@@ -154,15 +149,36 @@ def dispatch_notification(
             request_obj,
             recipient,
             previous_status=previous_status,
-            remarks=remarks,
             document=document,
+            action_at=action_at,
         )
-        status_text = resolve_status_text(template, content_key)
-        validate_status_messages(template.status_messages or {})
+        try:
+            section = extract_workflow_section(
+                template.template_body, content_key, require_all=False
+            )
+        except ValidationError as exc:
+            logger.warning(
+                "Email skipped: invalid workflow sections request_number=%s content_key=%s error=%s",
+                request_number,
+                content_key,
+                exc,
+            )
+            return False
+        if section is None:
+            logger.warning(
+                "Email skipped: workflow section is missing request_number=%s content_key=%s template_id=%s",
+                request_number,
+                content_key,
+                template.pk,
+            )
+            return False
         subject, html_content, text_content = render_email(
-            subject_template=template.subject,
-            body_template=template.template_body,
-            status_text=status_text,
+            subject_template=section["subject"],
+            body_template=(
+                f"{WORKFLOW_GREETING}\n"
+                f"{section['content']}\n"
+                f"{WORKFLOW_FOOTER}"
+            ),
             context=context,
         )
 
@@ -209,9 +225,9 @@ def dispatch_notification(
 def schedule_notification_dispatch(
     request_obj=None,
     content_key: str | None = None,
-    remarks: str = "",
     previous_status: str | None = None,
     document=None,
+    action_at: datetime | None = None,
     request=None,
 ) -> None:
     """
@@ -220,15 +236,16 @@ def schedule_notification_dispatch(
     """
     if request_obj is None:
         request_obj = request
+    action_at = action_at or timezone.now()
     request_id = request_obj.id if request_obj is not None else None
     document_id = getattr(document, "pk", None) if document is not None else None
     transaction.on_commit(
         lambda: _post_commit_dispatch(
             content_key=content_key,
             request_id=request_id,
-            remarks=remarks,
             previous_status=previous_status,
             document_id=document_id,
+            action_at=action_at,
         )
     )
 
@@ -236,9 +253,9 @@ def schedule_notification_dispatch(
 def _post_commit_dispatch(
     content_key: str | None,
     request_id: int | None,
-    remarks: str = "",
     previous_status: str | None = None,
     document_id: int | None = None,
+    action_at: datetime | None = None,
 ) -> None:
     """Invoked by transaction.on_commit to load fresh data and dispatch."""
     from apps.documents.models import Document
@@ -271,9 +288,9 @@ def _post_commit_dispatch(
         dispatch_notification(
             request_obj=request_obj,
             content_key=content_key,
-            remarks=remarks,
             previous_status=previous_status,
             document=document_obj,
+            action_at=action_at,
         )
     except Exception:
         logger.exception(

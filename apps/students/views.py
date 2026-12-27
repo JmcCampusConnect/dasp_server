@@ -41,6 +41,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     search_fields = [
         'register_number',
         'mobile_number',
+        'user_id__email',
         'name',
         'year_of_admission',
         'section',
@@ -49,7 +50,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         'academic_department_id__degree',
         'academic_department_id__branch',
     ]
-    ordering_fields = ['register_number', 'year_of_admission', 'created_at']
+    ordering_fields = ['register_number', 'year_of_admission', 'created_at', 'user_id__email']
     ordering = ['register_number']
 
     EXCEL_HEADERS = [

@@ -106,8 +106,6 @@ JWT_REFRESH_TOKEN_LIFETIME_DAYS=7
 
 CORS_ALLOWED_ORIGINS=http://localhost:5173
 
-SMS_GATEWAY_API_KEY=
-
 # Local development email (writes messages to the runserver console)
 EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
 EMAIL_HOST=localhost

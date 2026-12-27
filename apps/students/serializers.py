@@ -1,9 +1,10 @@
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from rest_framework import serializers
+
 from apps.accounts.models import Role, User
-from apps.accounts.services import revoke_user_sessions
 from apps.accounts.role_constants import Roles
+from apps.accounts.services import revoke_user_sessions
 from apps.departments.models import AcademicDepartment
 
 from .models import Student
@@ -22,10 +23,20 @@ class StudentSerializer(serializers.ModelSerializer):
         format='%d-%m-%Y',
     )
     user_id = serializers.IntegerField(source='user_id_id', read_only=True)
+    user_email = serializers.EmailField(
+        source='user_id.email',
+        read_only=True,
+        allow_null=True,
+    )
     academic_department_name = serializers.SerializerMethodField()
     graduate = serializers.SerializerMethodField()
     department_name = serializers.SerializerMethodField()
-    email = serializers.EmailField(required=False, allow_null=True, write_only=True)
+    email = serializers.EmailField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        write_only=True,
+    )
     role_id = serializers.PrimaryKeyRelatedField(
         queryset=Role.objects.filter(name=Roles.STUDENT),
         required=False,
@@ -40,6 +51,7 @@ class StudentSerializer(serializers.ModelSerializer):
             'register_number',
             'name',
             'user_id',
+            'user_email',
             'academic_department_id',
             'academic_department_name',
             'graduate',
@@ -58,6 +70,7 @@ class StudentSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'user_id',
+            'user_email',
             'academic_department_name',
             'created_at',
             'updated_at',
@@ -200,9 +213,11 @@ class StudentSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         register_number = validated_data.get('register_number', instance.register_number)
         dob = validated_data.get('dob', instance.dob)
+        dob_changed = 'dob' in validated_data and dob != instance.dob
         old_password_hash = instance.user_id.password_hash if instance.user_id else None
         old_role_id = instance.user_id.role_id_id if instance.user_id else None
         old_is_active = instance.user_id.is_active if instance.user_id else None
+        email_was_provided = 'email' in validated_data
         email = validated_data.pop('email', None)
         role = self._get_student_role(validated_data.pop('role_id', None))
         department = self._get_department_from_register_number(
@@ -218,9 +233,10 @@ class StudentSerializer(serializers.ModelSerializer):
 
         if instance.user_id:
             instance.user_id.username = register_number
-            if email is not None:
+            if email_was_provided:
                 instance.user_id.email = email
-            instance.user_id.password_hash = make_password(dob.isoformat()) if dob else instance.user_id.password_hash
+            if dob_changed and dob:
+                instance.user_id.password_hash = make_password(dob.isoformat())
             instance.user_id.role_id = role
             instance.user_id.is_active = bool(instance.status)
             instance.user_id.save()

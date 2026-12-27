@@ -123,7 +123,6 @@ def submit_request(request_obj, *, submitted_by, offline_payment_acknowledged=Fa
             content_key,
             history_obj=history_entry,
             previous_status=RequestStatuses.DRAFT,
-            remarks="Application submitted successfully.",
         )
 
     request_obj.refresh_from_db()
@@ -273,7 +272,6 @@ def confirm_payment(payment, staff_user, data):
             NotificationContentKeys.PAYMENT_VERIFIED,
             history_obj=history_entry,
             previous_status=previous_status,
-            remarks=values["remarks"] or "Offline payment verified.",
         )
 
     payment.refresh_from_db()
@@ -347,7 +345,6 @@ def reject_payment(payment, staff_user, reason, data=None):
             NotificationContentKeys.PAYMENT_ISSUE,
             history_obj=history_entry,
             previous_status=previous_status,
-            remarks=reason,
         )
 
     payment.refresh_from_db()

@@ -330,7 +330,6 @@ class DeptQueueViewSet(GenericViewSet):
                 NotificationContentKeys.RETURNED,
                 history_obj=history_record,
                 previous_status=previous_status,
-                remarks=remarks,
             )
         return history_record
 
@@ -510,7 +509,6 @@ class DeptQueueViewSet(GenericViewSet):
                     NotificationContentKeys.DOCUMENT_REJECTED,
                     history_obj=history_record,
                     previous_status=previous_status,
-                    remarks=document.rejection_remarks or '',
                     document=document,
                 )
             else:
@@ -519,7 +517,6 @@ class DeptQueueViewSet(GenericViewSet):
                     NotificationContentKeys.DOCUMENT_VERIFIED,
                     history_obj=history_record,
                     previous_status=previous_status,
-                    remarks=remarks or '',
                     document=document,
                 )
 
@@ -583,7 +580,6 @@ class DeptQueueViewSet(GenericViewSet):
                 request_obj.current_status,
                 history_obj=history_record,
                 previous_status=previous_status,
-                remarks=remarks,
             )
 
         return Response(
@@ -652,7 +648,6 @@ class DeptQueueViewSet(GenericViewSet):
                 NotificationContentKeys.COMPLETED,
                 history_obj=history_record,
                 previous_status=previous_status,
-                remarks=remarks,
             )
 
         return Response(
@@ -682,7 +677,6 @@ class DeptQueueViewSet(GenericViewSet):
                 NotificationContentKeys.ISSUED,
                 history_obj=history_record,
                 previous_status=previous_status,
-                remarks=remarks,
             )
 
         return Response(
