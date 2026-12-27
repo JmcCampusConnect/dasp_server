@@ -144,7 +144,6 @@ class StudentViewSet(viewsets.ModelViewSet):
             'year_of_admission__iexact': self.request.query_params.get('year_of_admission', '').strip(),
             'section__iexact': self.request.query_params.get('section', '').strip(),
             'stream__iexact': self.request.query_params.get('stream', '').strip(),
-            'user_id__email__iexact': self.request.query_params.get('email', '').strip(),
         }
         for lookup, value in exact_filters.items():
             if value:

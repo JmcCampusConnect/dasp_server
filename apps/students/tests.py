@@ -449,15 +449,7 @@ class StudentViewSetGraduateFilterTests(TestCase):
         self.assertIsNone(students_by_id[self.pg_student.id]['user_email'])
         self.assertTrue(StudentSerializer().fields['user_email'].read_only)
 
-    def test_student_list_filters_searches_and_orders_by_related_email(self):
-        request = self.factory.get('/students/', {'email': 'PG.STUDENT@example.com'})
-        view = StudentViewSet()
-        view.request = Request(request)
-        self.assertEqual(
-            list(view.get_queryset().values_list('id', flat=True)),
-            [self.pg_student.id],
-        )
-
+    def test_student_list_searches_and_orders_by_related_email(self):
         request = self.factory.get('/students/', {'search': 'pg.student@example.com'})
         view = StudentViewSet()
         view.request = Request(request)
