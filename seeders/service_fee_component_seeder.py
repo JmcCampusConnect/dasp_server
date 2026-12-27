@@ -51,7 +51,7 @@ def run() -> dict[str, Any]:
         ServiceFeeComponent.objects.filter(service_id=service).delete()
         ServiceFeeComponent.objects.create(
             service_id=service,
-            label="Individual semester mark statement (per semester)",
+            label="Individual Semester Mark Statement",
             pricing_type="PER_UNIT",
             amount=Decimal("200.00"),
             quantity_field_id=semesters_field,
@@ -67,7 +67,7 @@ def run() -> dict[str, Any]:
         )
         ServiceFeeComponent.objects.create(
             service_id=service,
-            label="Consolidated mark statement",
+            label="Consolidated Mark Statement",
             pricing_type="FIXED",
             amount=Decimal("300.00"),
             condition={
