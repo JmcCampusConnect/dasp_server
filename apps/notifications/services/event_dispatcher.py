@@ -76,10 +76,7 @@ def build_event_context(
     """Build the placeholder context for one dispatch."""
     action_at = action_at or timezone.now()
     frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    if request_obj is not None and getattr(request_obj, "id", None):
-        portal_url = f"{frontend_base}/requests/my/{request_obj.id}"
-    else:
-        portal_url = frontend_base
+    portal_url = f"{frontend_base}/layout/my-requests"
 
     service_name = ""
     if request_obj is not None and getattr(request_obj, "service_id", None):

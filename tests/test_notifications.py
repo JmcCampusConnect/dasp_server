@@ -249,7 +249,7 @@ class EmailNotificationTests(TestCase):
         self.assertNotIn("Document:", text)
 
     def test_preview_uses_sample_values_and_plain_text_matches_html_blocks(self):
-        portal_url = "https://portal.example/requests/1"
+        portal_url = "https://portal.example/layout/my-requests"
         _subject, _html, text = render_email(
             "Update {request_number}",
             "<p>Dear {student_name},</p><p>Current status: {new_status}</p>"
@@ -400,6 +400,25 @@ class EmailNotificationTests(TestCase):
             mail.outbox[0].body,
         )
 
+    @override_settings(FRONTEND_URL="https://portal.example/")
+    def test_dispatch_uses_common_tracking_url_once(self):
+        request_obj = self.make_request(
+            "REQ-COMMON-TRACKING",
+            RequestStatuses.SUBMITTED,
+            self.verification_step,
+        )
+        self.assertTrue(
+            dispatch_notification(request_obj, NotificationContentKeys.SUBMITTED)
+        )
+
+        tracking_url = "https://portal.example/layout/my-requests"
+        message = mail.outbox[0]
+        html_content = message.alternatives[0][0]
+        self.assertEqual(message.body.count(tracking_url), 1)
+        self.assertEqual(html_content.count("<a "), 1)
+        self.assertEqual(html_content.count(f'href="{tracking_url}"'), 1)
+        self.assertNotIn(f"/requests/my/{request_obj.id}", message.body)
+
     def test_dispatch_uses_workflow_action_timestamp_in_configured_timezone(self):
         request_obj = self.make_request(
             "REQ-ACTION-TIME", RequestStatuses.SUBMITTED, self.verification_step
@@ -471,6 +490,44 @@ class EmailNotificationTests(TestCase):
         )
         self.assertIn("{remarks}", sms_template.subject)
         self.assertIn("{remarks}", sms_template.template_body)
+
+    def test_tracking_url_migration_preserves_template_content_and_non_email_rows(self):
+        old_tracking_url = "https://portal.example/requests/my/123/"
+        email_template = NotificationTemplate.objects.create(
+            name="Admin tracking template",
+            channel="EMAIL",
+            subject="Status: " + old_tracking_url,
+            template_body=(
+                f'<p>Admin-edited message: <a href="{old_tracking_url}">'
+                f"{old_tracking_url}</a></p>"
+            ),
+        )
+        sms_template = NotificationTemplate.objects.create(
+            name="SMS tracking template",
+            channel="SMS",
+            subject=old_tracking_url,
+            template_body=f"<p>{old_tracking_url}</p>",
+        )
+
+        migration = import_module(
+            "apps.notifications.migrations.0016_common_request_tracking_url"
+        )
+        migration.update_email_tracking_urls(
+            django_apps,
+            SimpleNamespace(connection=connection),
+        )
+
+        email_template.refresh_from_db()
+        sms_template.refresh_from_db()
+        common_tracking_url = "https://portal.example/layout/my-requests"
+        self.assertEqual(email_template.subject, f"Status: {common_tracking_url}")
+        self.assertEqual(
+            email_template.template_body,
+            f'<p>Admin-edited message: <a href="{common_tracking_url}">'
+            f"{common_tracking_url}</a></p>",
+        )
+        self.assertEqual(sms_template.subject, old_tracking_url)
+        self.assertEqual(sms_template.template_body, f"<p>{old_tracking_url}</p>")
 
     def test_no_template_logs_and_skips_without_raising(self):
         NotificationTemplate.objects.all().delete()
