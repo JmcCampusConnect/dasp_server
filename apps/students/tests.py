@@ -2,6 +2,7 @@ import datetime as dt
 import io
 
 import openpyxl
+from django.contrib.auth.hashers import check_password
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework import serializers, status
@@ -155,6 +156,153 @@ class StudentSerializerDepartmentTests(TestCase):
             'A user with this email already exists.'
         )
 
+    def test_update_student_changes_email_without_changing_password_or_requiring_email(self):
+        user = User.objects.create(
+            username='12CSE0006',
+            email='student.old@example.com',
+            password_hash='existing-password-hash',
+            role_id=self.student_role,
+            is_active=True,
+        )
+        student = Student.objects.create(
+            register_number='12CSE0006',
+            name='Email Student',
+            dob=dt.date(2006, 1, 1),
+            user_id=user,
+            academic_department_id=self.department,
+            year_of_admission='2026',
+            stream='SFM',
+            mobile_number='9876543215',
+            status=True,
+        )
+
+        update_serializer = StudentSerializer(
+            instance=student,
+            data={'email': 'student.new@example.com'},
+            partial=True,
+        )
+        self.assertTrue(update_serializer.is_valid(), update_serializer.errors)
+        update_serializer.save()
+
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'student.new@example.com')
+        self.assertEqual(user.password_hash, 'existing-password-hash')
+
+        partial_serializer = StudentSerializer(
+            instance=student,
+            data={'name': 'Email Student Updated'},
+            partial=True,
+        )
+        self.assertTrue(partial_serializer.is_valid(), partial_serializer.errors)
+        partial_serializer.save()
+
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'student.new@example.com')
+        self.assertEqual(user.password_hash, 'existing-password-hash')
+
+    def test_update_student_rejects_case_insensitive_duplicate_email(self):
+        user = User.objects.create(
+            username='12CSE0007',
+            email='student.own@example.com',
+            password_hash='hashed-password',
+            role_id=self.student_role,
+            is_active=True,
+        )
+        student = Student.objects.create(
+            register_number='12CSE0007',
+            name='Email Student',
+            user_id=user,
+            academic_department_id=self.department,
+            year_of_admission='2026',
+            stream='SFM',
+            mobile_number='9876543216',
+            status=True,
+        )
+        User.objects.create(
+            username='12CSE0098',
+            email='used.email@example.com',
+            password_hash='hashed-password',
+            role_id=self.student_role,
+            is_active=True,
+        )
+
+        serializer = StudentSerializer(
+            instance=student,
+            data={'email': 'USED.EMAIL@example.com'},
+            partial=True,
+        )
+
+        self.assertFalse(serializer.is_valid())
+        self.assertEqual(
+            serializer.errors['email'][0],
+            'A user with this email already exists.',
+        )
+
+    def test_update_student_rejects_invalid_email_and_allows_own_email(self):
+        user = User.objects.create(
+            username='12CSE0008',
+            email='student.own@example.com',
+            password_hash='hashed-password',
+            role_id=self.student_role,
+            is_active=True,
+        )
+        student = Student.objects.create(
+            register_number='12CSE0008',
+            name='Email Student',
+            user_id=user,
+            academic_department_id=self.department,
+            year_of_admission='2026',
+            stream='SFM',
+            mobile_number='9876543217',
+            status=True,
+        )
+
+        invalid_serializer = StudentSerializer(
+            instance=student,
+            data={'email': 'not-an-email'},
+            partial=True,
+        )
+        self.assertFalse(invalid_serializer.is_valid())
+        self.assertIn('email', invalid_serializer.errors)
+
+        own_email_serializer = StudentSerializer(
+            instance=student,
+            data={'email': 'STUDENT.OWN@example.com'},
+            partial=True,
+        )
+        self.assertTrue(own_email_serializer.is_valid(), own_email_serializer.errors)
+
+    def test_update_student_changes_password_when_date_of_birth_changes(self):
+        user = User.objects.create(
+            username='12CSE0009',
+            email='student.dob@example.com',
+            password_hash='existing-password-hash',
+            role_id=self.student_role,
+            is_active=True,
+        )
+        student = Student.objects.create(
+            register_number='12CSE0009',
+            name='DOB Student',
+            dob=dt.date(2006, 1, 1),
+            user_id=user,
+            academic_department_id=self.department,
+            year_of_admission='2026',
+            stream='SFM',
+            mobile_number='9876543218',
+            status=True,
+        )
+        serializer = StudentSerializer(
+            instance=student,
+            data={'dob': '02-01-2006'},
+            partial=True,
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+
+        user.refresh_from_db()
+        self.assertTrue(check_password('2006-01-02', user.password_hash))
+
     def test_update_student_derives_academic_department_from_register_number(self):
         serializer = StudentSerializer(
             data={
@@ -301,6 +449,31 @@ class StudentViewSetGraduateFilterTests(TestCase):
         self.assertIsNone(students_by_id[self.pg_student.id]['user_email'])
         self.assertTrue(StudentSerializer().fields['user_email'].read_only)
 
+    def test_student_list_filters_searches_and_orders_by_related_email(self):
+        request = self.factory.get('/students/', {'email': 'PG.STUDENT@example.com'})
+        view = StudentViewSet()
+        view.request = Request(request)
+        self.assertEqual(
+            list(view.get_queryset().values_list('id', flat=True)),
+            [self.pg_student.id],
+        )
+
+        request = self.factory.get('/students/', {'search': 'pg.student@example.com'})
+        view = StudentViewSet()
+        view.request = Request(request)
+        self.assertEqual(
+            list(view.filter_queryset(view.get_queryset()).values_list('id', flat=True)),
+            [self.pg_student.id],
+        )
+
+        request = self.factory.get('/students/', {'ordering': 'user_id__email'})
+        view = StudentViewSet()
+        view.request = Request(request)
+        self.assertEqual(
+            list(view.filter_queryset(view.get_queryset()).values_list('id', flat=True)),
+            [self.pg_student.id, self.ug_student.id],
+        )
+
     def test_get_queryset_filters_all_stream_variants_of_department_code(self):
         other_stream_department = AcademicDepartment.objects.create(
             code='CSE',
@@ -337,6 +510,72 @@ class StudentViewSetGraduateFilterTests(TestCase):
             queryset.values_list('id', flat=True),
             [self.ug_student.id, other_stream_student.id],
         )
+
+
+class StudentEmailPermissionTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin_role = Role.objects.create(name=Roles.SYSTEM_ADMIN, description='System Admin')
+        self.student_role = Role.objects.create(name=Roles.STUDENT, description='Student')
+        self.department = AcademicDepartment.objects.create(
+            code='CSE',
+            stream='SFM',
+            degree='B.Tech',
+            branch='Computer Science',
+            type='UG',
+            category='SCIENCE',
+        )
+        self.admin_user = User.objects.create(
+            username='email_admin',
+            email='admin@example.com',
+            password_hash='hashed-password',
+            role_id=self.admin_role,
+            is_active=True,
+        )
+        self.student_user = User.objects.create(
+            username='25CSE0001',
+            email='student.old@example.com',
+            password_hash='hashed-password',
+            role_id=self.student_role,
+            is_active=True,
+        )
+        self.student = Student.objects.create(
+            register_number='25CSE0001',
+            name='Email Student',
+            user_id=self.student_user,
+            academic_department_id=self.department,
+            year_of_admission='2025',
+            stream='SFM',
+            mobile_number='9876543210',
+            status=True,
+        )
+
+    def test_student_management_admin_can_update_student_email(self):
+        self.client.force_authenticate(user=self.admin_user)
+
+        response = self.client.patch(
+            f'/api/students/{self.student.id}/',
+            {'email': 'student.new@example.com'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.student_user.refresh_from_db()
+        self.assertEqual(self.student_user.email, 'student.new@example.com')
+        self.assertEqual(response.data['user_email'], 'student.new@example.com')
+
+    def test_student_cannot_update_student_email(self):
+        self.client.force_authenticate(user=self.student_user)
+
+        response = self.client.patch(
+            f'/api/students/{self.student.id}/',
+            {'email': 'student.new@example.com'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.student_user.refresh_from_db()
+        self.assertEqual(self.student_user.email, 'student.old@example.com')
 
 
 class StudentExcelExportTests(TestCase):
