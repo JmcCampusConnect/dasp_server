@@ -1,9 +1,10 @@
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from rest_framework import serializers
+
 from apps.accounts.models import Role, User
-from apps.accounts.services import revoke_user_sessions
 from apps.accounts.role_constants import Roles
+from apps.accounts.services import revoke_user_sessions
 from apps.departments.models import AcademicDepartment
 
 from .models import Student
@@ -22,6 +23,11 @@ class StudentSerializer(serializers.ModelSerializer):
         format='%d-%m-%Y',
     )
     user_id = serializers.IntegerField(source='user_id_id', read_only=True)
+    user_email = serializers.EmailField(
+        source='user_id.email',
+        read_only=True,
+        allow_null=True,
+    )
     academic_department_name = serializers.SerializerMethodField()
     graduate = serializers.SerializerMethodField()
     department_name = serializers.SerializerMethodField()
@@ -40,6 +46,7 @@ class StudentSerializer(serializers.ModelSerializer):
             'register_number',
             'name',
             'user_id',
+            'user_email',
             'academic_department_id',
             'academic_department_name',
             'graduate',
@@ -58,6 +65,7 @@ class StudentSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'user_id',
+            'user_email',
             'academic_department_name',
             'created_at',
             'updated_at',

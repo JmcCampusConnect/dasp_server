@@ -8,10 +8,9 @@ from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 
+from apps.accounts.models import Role, User
 from apps.accounts.role_constants import Roles
 from apps.audit.models import AuditLog
-
-from apps.accounts.models import Role, User
 from apps.departments.models import AcademicDepartment
 
 from .models import Student
@@ -282,6 +281,25 @@ class StudentViewSetGraduateFilterTests(TestCase):
         queryset = view.get_queryset()
 
         self.assertEqual(list(queryset.values_list('id', flat=True)), [self.pg_student.id])
+
+    def test_student_list_serializes_related_email_without_n_plus_one_queries(self):
+        self.pg_student.user_id.email = None
+        self.pg_student.user_id.save(update_fields=['email'])
+
+        request = self.factory.get('/students/')
+        view = StudentViewSet()
+        view.request = Request(request)
+
+        with self.assertNumQueries(1):
+            students = StudentSerializer(view.get_queryset(), many=True).data
+
+        students_by_id = {student['id']: student for student in students}
+        self.assertEqual(
+            students_by_id[self.ug_student.id]['user_email'],
+            'ug.student@example.com',
+        )
+        self.assertIsNone(students_by_id[self.pg_student.id]['user_email'])
+        self.assertTrue(StudentSerializer().fields['user_email'].read_only)
 
     def test_get_queryset_filters_all_stream_variants_of_department_code(self):
         other_stream_department = AcademicDepartment.objects.create(
