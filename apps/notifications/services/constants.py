@@ -7,7 +7,6 @@ from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
-
 ACTION_TIMEZONE = ZoneInfo("Asia/Kolkata")
 
 
@@ -35,6 +34,11 @@ SUPPORTED_PLACEHOLDERS = {
     "service_name": {
         "description": "Name of the requested service",
         "sample": "Transcript Certificate",
+        "required": False,
+    },
+    "dept_name": {
+        "description": "Name of the service department",
+        "sample": "Department Name",
         "required": False,
     },
     "action_date": {

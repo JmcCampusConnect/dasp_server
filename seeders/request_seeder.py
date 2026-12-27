@@ -1,6 +1,8 @@
 ﻿from __future__ import annotations
+
 from datetime import datetime, timezone
 from typing import Any
+
 from django.db import transaction
 
 try:
@@ -21,6 +23,10 @@ def create_dt(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -
     return datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
 
 
+def _resolve_department_placeholder(value: str, service) -> str:
+    return value.replace("{dept_name}", service.service_department_id.name)
+
+
 def run() -> dict[str, Any]:
     """Seed comprehensive request, field values, workflow history, documents."""
     if not HAS_MODELS:
@@ -39,7 +45,10 @@ def run() -> dict[str, Any]:
     coe_staff = User.objects.filter(username="COE_STAFF").first() or User.objects.filter(role_id__name="SERVICE_DEPT_STAFF").first()
 
     # 2. Fetch services
-    services = {s.code: s for s in Service.objects.all()}
+    services = {
+        s.code: s
+        for s in Service.objects.select_related("service_department_id").all()
+    }
     if "COE-001" not in services or "COE-002" not in services:
         print("Error: Required services not found. Please run service_seeder first.")
         return {"created": 0, "existing": 0, "skipped": True}
@@ -80,7 +89,7 @@ def run() -> dict[str, Any]:
             "history": [
                 ("Draft Saved", "Draft application created by student", create_dt(2026, 8, 28, 9, 30), student_66.user_id, None),
                 ("Request Submitted", "Request submitted with online fee payment of Rs. 500", create_dt(2026, 8, 28, 10, 15), student_66.user_id, 1),
-                ("Verification Started", "Assigned to COE verification staff for document checks", create_dt(2026, 8, 29, 11, 0), coe_staff or student_66.user_id, 1),
+                ("Verification Started", "Assigned to Service {dept_name} verification staff for document checks", create_dt(2026, 8, 29, 11, 0), coe_staff or student_66.user_id, 1),
             ],
         },
         # 2. COMPLETED, awaiting document issuance
@@ -166,7 +175,7 @@ def run() -> dict[str, Any]:
                 "Purpose of Transcript": "Job / Employment",
                 "Number of Sets / Copies Required": "1",
                 "Delivery Mode": "In-Person Collection",
-                "Special Instructions / Remarks": "Collected by student directly from COE counter.",
+                "Special Instructions / Remarks": "Collected by student directly from Service {dept_name} counter.",
             },
             "documents": [
                 ("Copy of Consolidated Mark Statement", "VERIFIED", "documents/2026/08/transcript_final_cms.pdf"),
@@ -274,7 +283,7 @@ def run() -> dict[str, Any]:
                     RequestFieldValue.objects.create(
                         request_id=req,
                         field_id=sf,
-                        field_value=value,
+                        field_value=_resolve_department_placeholder(value, service),
                     )
 
             # Populate Document records
@@ -303,7 +312,7 @@ def run() -> dict[str, Any]:
                     step_id=h_step,
                     action_by_user_id=action_user,
                     action=action_name,
-                    remarks=remarks,
+                    remarks=_resolve_department_placeholder(remarks, service),
                 )
                 # auto_now_add override
                 WorkflowHistory.objects.filter(pk=h_entry.pk).update(action_at=action_time)

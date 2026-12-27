@@ -21,6 +21,8 @@ from apps.departments.models import AcademicDepartment, ServiceDepartment
 from apps.documents.models import Document
 from apps.notifications.models import NotificationTemplate
 from apps.notifications.services import (
+    ResolvedRecipient,
+    build_event_context,
     dispatch_notification,
     get_workflow_template,
     html_to_plain_text,
@@ -33,8 +35,8 @@ from apps.notifications.services import (
 )
 from apps.payments.models import Payment, PaymentStatuses
 from apps.payments.services import confirm_payment, reject_payment, submit_request
-from apps.requests.models import Request
-from apps.services.models import Service, ServiceDocument
+from apps.requests.models import Request, RequestFieldValue
+from apps.services.models import Service, ServiceDocument, ServiceField
 from apps.students.models import Student
 from apps.workflow.constants import (
     AllowedActions,
@@ -43,7 +45,7 @@ from apps.workflow.constants import (
     RequestStatuses,
     WorkflowStepKinds,
 )
-from apps.workflow.models import WorkflowStep
+from apps.workflow.models import WorkflowHistory, WorkflowStep
 from seeders.notification_template_seeder import (
     WORKFLOW_BODY,
 )
@@ -204,6 +206,7 @@ class EmailNotificationTests(TestCase):
     def test_placeholder_validation_allows_valid_and_rejects_unknown(self):
         validate_placeholders(
             "Hi {student_name} {request_number} {new_status} {document_name} "
+            "{dept_name} "
             "{previous_status}"
         )
         with self.assertRaises(ValidationError):
@@ -348,6 +351,7 @@ class EmailNotificationTests(TestCase):
                 "student_name",
                 "request_number",
                 "service_name",
+                "dept_name",
                 "action_date",
                 "new_status",
                 "previous_status",
@@ -399,6 +403,34 @@ class EmailNotificationTests(TestCase):
             "successfully on ",
             mail.outbox[0].body,
         )
+
+    def test_department_name_placeholder_uses_request_service_relation(self):
+        request_obj = self.make_request(
+            "REQ-DEPARTMENT-NAME",
+            RequestStatuses.SUBMITTED,
+            self.verification_step,
+        )
+        context = build_event_context(
+            request_obj,
+            ResolvedRecipient(
+                user=self.student_user,
+                email=self.student_user.email,
+                student_name=self.student.name,
+                register_number=self.student.register_number,
+            ),
+        )
+
+        subject, html, text = render_email(
+            "Service {dept_name}",
+            "<p>Service {dept_name}</p>",
+            context,
+        )
+
+        expected = f"Service {self.department.name}"
+        self.assertEqual(subject, expected)
+        self.assertIn(expected, html)
+        self.assertIn(expected, text)
+        self.assertNotIn("{", f"{subject}{html}{text}")
 
     @override_settings(FRONTEND_URL="https://portal.example/")
     def test_dispatch_uses_common_tracking_url_once(self):
@@ -528,6 +560,80 @@ class EmailNotificationTests(TestCase):
         )
         self.assertEqual(sms_template.subject, old_tracking_url)
         self.assertEqual(sms_template.template_body, f"<p>{old_tracking_url}</p>")
+
+    def test_department_service_migration_updates_only_matching_text(self):
+        self.service.description = "Admin-edited COE records wording stays."
+        self.service.save(update_fields=["description"])
+        request_obj = self.make_request(
+            "REQ-COE-MIGRATION",
+            RequestStatuses.SUBMITTED,
+            self.verification_step,
+        )
+        service_field = ServiceField.objects.create(
+            service_id=self.service,
+            field_label="Instructions",
+            field_type="TEXT",
+        )
+        field_value = RequestFieldValue.objects.create(
+            request_id=request_obj,
+            field_id=service_field,
+            field_value="Collected from COE counter; keep this wording.",
+        )
+        history_entry = WorkflowHistory.objects.create(
+            request_id=request_obj,
+            step_id=self.verification_step,
+            action_by_user_id=self.staff_user,
+            action="VERIFICATION_STARTED",
+            remarks="Assigned to COE staff for document checks.",
+        )
+        email_template = NotificationTemplate.objects.create(
+            name="COE admin template",
+            channel="EMAIL",
+            subject="COE update for {request_number}",
+            template_body="<p>COE text</p><p>Admin-edited content remains.</p>",
+        )
+        sms_template = NotificationTemplate.objects.create(
+            name="COE SMS template",
+            channel="SMS",
+            subject="COE update",
+            template_body="<p>COE text</p>",
+        )
+
+        migration = import_module(
+            "apps.requests.migrations.0004_replace_coe_in_user_text"
+        )
+        migration.update_coe_text(
+            django_apps,
+            SimpleNamespace(connection=connection),
+        )
+
+        self.service.refresh_from_db()
+        field_value.refresh_from_db()
+        history_entry.refresh_from_db()
+        email_template.refresh_from_db()
+        sms_template.refresh_from_db()
+        self.assertEqual(
+            self.service.description,
+            "Admin-edited Service Controller of Examinations records wording stays.",
+        )
+        self.assertEqual(
+            field_value.field_value,
+            "Collected from Service Controller of Examinations counter; keep this wording.",
+        )
+        self.assertEqual(
+            history_entry.remarks,
+            "Assigned to Service Controller of Examinations staff for document checks.",
+        )
+        self.assertEqual(
+            email_template.subject,
+            "Service {dept_name} update for {request_number}",
+        )
+        self.assertEqual(
+            email_template.template_body,
+            "<p>Service {dept_name} text</p><p>Admin-edited content remains.</p>",
+        )
+        self.assertEqual(sms_template.subject, "COE update")
+        self.assertEqual(sms_template.template_body, "<p>COE text</p>")
 
     def test_no_template_logs_and_skips_without_raising(self):
         NotificationTemplate.objects.all().delete()

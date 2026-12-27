@@ -30,12 +30,14 @@ from .services import (
     resolve_request_recipient,
 )
 
+
 def _placeholder_entries():
     sample_context = get_sample_context()
     visible_placeholders = (
         "student_name",
         "request_number",
         "service_name",
+        "dept_name",
         "action_date",
         "new_status",
         "previous_status",
@@ -163,7 +165,10 @@ class NotificationTemplateViewSet(
             query = (
                 request_model.objects
                 .exclude(current_status="DRAFT")
-                .select_related("student_id__user_id", "service_id")
+                .select_related(
+                    "student_id__user_id",
+                    "service_id__service_department_id",
+                )
                 .order_by("-updated_at")
             )
             if template_name == NotificationTemplateNames.WORKFLOW:

@@ -79,13 +79,18 @@ def build_event_context(
     portal_url = f"{frontend_base}/layout/my-requests"
 
     service_name = ""
+    department_name = ""
     if request_obj is not None and getattr(request_obj, "service_id", None):
-        service_name = getattr(request_obj.service_id, "name", "") or ""
+        service = request_obj.service_id
+        service_name = getattr(service, "name", "") or ""
+        department = getattr(service, "service_department_id", None)
+        department_name = getattr(department, "name", "") or ""
 
     return {
         "student_name": recipient.student_name or "",
         "request_number": getattr(request_obj, "request_number", "") or "",
         "service_name": service_name,
+        "dept_name": department_name,
         "previous_status": str(previous_status or ""),
         "new_status": str(getattr(request_obj, "current_status", "") or ""),
         "action_date": format_action_date(action_at),

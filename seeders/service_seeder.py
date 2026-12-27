@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 from typing import Any
+
 from django.db import transaction
 
 try:
@@ -52,7 +54,7 @@ COE_SERVICES = [
         "dept_code": "COE",
         "base_fee": 0.00,
         "sla_days": 5,
-        "description": "Request for correction of Student Name or Date of Birth in official COE examination records and re-issuance of mark statements.",
+        "description": "Request for correction of Student Name or Date of Birth in official records maintained by Service {dept_name} and re-issuance of mark statements.",
     },
 ]
 
@@ -83,7 +85,9 @@ def run() -> dict[str, Any]:
                     "base_fee": svc_data["base_fee"],
                     "sla_days": svc_data["sla_days"],
                     "status": True,
-                    "description": svc_data.get("description", ""),
+                    "description": svc_data.get("description", "").replace(
+                        "{dept_name}", coe_dept.name
+                    ),
                 },
             )
 
