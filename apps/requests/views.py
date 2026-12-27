@@ -505,7 +505,6 @@ class StudentRequestViewSet(viewsets.GenericViewSet):
                 NotificationContentKeys.RESUBMITTED,
                 history_obj=history_entry,
                 previous_status=RequestStatuses.RETURNED,
-                remarks='Application resubmitted after revision.',
             )
 
         request_obj.refresh_from_db()

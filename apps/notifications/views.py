@@ -40,7 +40,6 @@ def _placeholder_entries():
         "new_status",
         "previous_status",
         "document_name",
-        "remarks",
         "portal_url",
     )
     entries = []

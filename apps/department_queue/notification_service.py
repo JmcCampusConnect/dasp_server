@@ -18,7 +18,6 @@ def send_workflow_notification(
     content_key: str,
     history_obj: WorkflowHistory | None = None,
     previous_status: str | None = None,
-    remarks: str = "",
     document=None,
 ) -> None:
     """
@@ -40,7 +39,6 @@ def send_workflow_notification(
         schedule_notification_dispatch(
             request_obj=request_obj,
             content_key=content_key,
-            remarks=remarks or "",
             previous_status=previous_status,
             document=document,
             action_at=history_obj.action_at if history_obj else None,

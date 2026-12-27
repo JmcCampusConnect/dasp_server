@@ -11,7 +11,6 @@ STUDENT_SUBMISSION_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>Your request {request_number} for {service_name} has been received on {action_date}.</p>\n"
     "<p>Please visit {dept_office} to collect the payment challan and complete the payment. Your application will be processed once the payment is completed and verified.</p>\n"
-    "<p>Remarks: {remarks}</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
     "<p>Regards,<br/>Controller of Examinations</p>"
@@ -20,7 +19,6 @@ STUDENT_SUBMISSION_BODY = (
 PAYMENT_VERIFICATION_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>The payment for your request {request_number} for {service_name} has been verified on {action_date}.</p>\n"
-    "<p>Remarks: {remarks}</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
     "<p>Regards,<br/>Controller of Examinations</p>"
@@ -29,7 +27,6 @@ PAYMENT_VERIFICATION_BODY = (
 PAYMENT_RECORD_ISSUE_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>We could not verify the payment for your request {request_number} for {service_name} on {action_date}.</p>\n"
-    "<p>Reason: {remarks}</p>\n"
     "<p>Please contact the department office to resolve this payment issue.</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
@@ -39,7 +36,6 @@ PAYMENT_RECORD_ISSUE_BODY = (
 DOCUMENT_REJECTION_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>The document {document_name} submitted for your request {request_number} ({service_name}) requires correction.</p>\n"
-    "<p>Reason: {remarks}</p>\n"
     "<p>Please update the document on the student portal and resubmit your application.</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
@@ -49,7 +45,6 @@ DOCUMENT_REJECTION_BODY = (
 STUDENT_RESUBMISSION_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>Your request {request_number} for {service_name} has been resubmitted on {action_date} and is now back in the verification queue.</p>\n"
-    "<p>Remarks: {remarks}</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
     "<p>Regards,<br/>Controller of Examinations</p>"
@@ -58,7 +53,6 @@ STUDENT_RESUBMISSION_BODY = (
 DEPARTMENT_FORM_RETURN_BODY = (
     "<p>Dear {student_name},</p>\n"
     "<p>Your request {request_number} for {service_name} has been returned for correction.</p>\n"
-    "<p>Reason: {remarks}</p>\n"
     "<p>Please update the details on the student portal and resubmit your application.</p>\n"
     "<p>Current Status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
@@ -102,8 +96,7 @@ WORKFLOW_BODY = (
     "<p>Your request {request_number} for {service_name} has been completed successfully. Please visit the Controller of Examinations Office to collect your document.</p>\n"    "<p>[[ISSUED]]</p>\n"
     "<p>Subject: Document issued - {request_number}</p>\n"
     "<p>The document for your request {request_number} ({service_name}) has been issued.</p>\n"
-    "<p>Remarks: {remarks}</p>\n"
-    "<p>Current Status: {new_status}</p>\n"
+    "<p>Current status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
     "<p>Regards,<br/>Controller of Examinations</p>"
 )

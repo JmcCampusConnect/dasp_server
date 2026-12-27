@@ -70,7 +70,6 @@ def build_event_context(
     request_obj,
     recipient: ResolvedRecipient,
     previous_status: str | None = None,
-    remarks: str = "",
     document=None,
     action_at: datetime | None = None,
 ) -> dict[str, str]:
@@ -92,7 +91,6 @@ def build_event_context(
         "service_name": service_name,
         "previous_status": str(previous_status or ""),
         "new_status": str(getattr(request_obj, "current_status", "") or ""),
-        "remarks": str(remarks or ""),
         "action_date": format_action_date(action_at),
         "document_name": _document_name(document),
         "portal_url": portal_url,
@@ -102,7 +100,6 @@ def build_event_context(
 def dispatch_notification(
     request_obj=None,
     content_key: str | None = None,
-    remarks: str = "",
     previous_status: str | None = None,
     document=None,
     action_at: datetime | None = None,
@@ -150,7 +147,6 @@ def dispatch_notification(
             request_obj,
             recipient,
             previous_status=previous_status,
-            remarks=remarks,
             document=document,
             action_at=action_at,
         )
@@ -227,7 +223,6 @@ def dispatch_notification(
 def schedule_notification_dispatch(
     request_obj=None,
     content_key: str | None = None,
-    remarks: str = "",
     previous_status: str | None = None,
     document=None,
     action_at: datetime | None = None,
@@ -246,7 +241,6 @@ def schedule_notification_dispatch(
         lambda: _post_commit_dispatch(
             content_key=content_key,
             request_id=request_id,
-            remarks=remarks,
             previous_status=previous_status,
             document_id=document_id,
             action_at=action_at,
@@ -257,7 +251,6 @@ def schedule_notification_dispatch(
 def _post_commit_dispatch(
     content_key: str | None,
     request_id: int | None,
-    remarks: str = "",
     previous_status: str | None = None,
     document_id: int | None = None,
     action_at: datetime | None = None,
@@ -293,7 +286,6 @@ def _post_commit_dispatch(
         dispatch_notification(
             request_obj=request_obj,
             content_key=content_key,
-            remarks=remarks,
             previous_status=previous_status,
             document=document_obj,
             action_at=action_at,

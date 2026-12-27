@@ -22,7 +22,6 @@ PLACEHOLDER_PATTERN = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 WORKFLOW_MARKER_PATTERN = re.compile(r"<p>\[\[([A-Z_]+)\]\]</p>")
 WORKFLOW_GREETING = "<p>Dear {student_name},</p>"
 WORKFLOW_FOOTER = (
-    "<p>Remarks: {remarks}</p>\n"
     "<p>Current status: {new_status}</p>\n"
     "<p>Track your request: <a href=\"{portal_url}\">{portal_url}</a></p>\n"
     "<p>Regards,<br/>Controller of Examinations</p>"
@@ -396,7 +395,7 @@ def _plain_and_html_contexts(context: dict[str, Any] | None):
     return plain_ctx, html_ctx
 
 
-OPTIONAL_PARAGRAPH_PLACEHOLDERS = {"previous_status", "document_name", "remarks"}
+OPTIONAL_PARAGRAPH_PLACEHOLDERS = {"previous_status", "document_name"}
 
 
 def _remove_empty_optional_paragraphs(

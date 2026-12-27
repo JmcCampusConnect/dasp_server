@@ -207,7 +207,7 @@ class RequestStatusFlowTestCase(TestCase):
         # email (never an additional RETURNED one).
         send_workflow_notification.assert_called_once()
         self.assertEqual(send_workflow_notification.call_args.args[1], "DOCUMENT_REJECTED")
-        self.assertEqual(send_workflow_notification.call_args.kwargs["remarks"], remarks)
+        self.assertNotIn("remarks", send_workflow_notification.call_args.kwargs)
 
         history_response = self.client.get(
             f"/api/department-queue/{self.request.id}/history/",

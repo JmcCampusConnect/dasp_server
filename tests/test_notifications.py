@@ -2,9 +2,13 @@
 
 from datetime import datetime
 from decimal import Decimal
+from importlib import import_module
+from types import SimpleNamespace
 
+from django.apps import apps as django_apps
 from django.core import mail
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -42,12 +46,13 @@ from apps.workflow.constants import (
 from apps.workflow.models import WorkflowStep
 from seeders.notification_template_seeder import (
     WORKFLOW_BODY,
+)
+from seeders.notification_template_seeder import (
     run as seed_notification_templates,
 )
 
 LAYOUT = (
     "<p>Dear {student_name},</p>"
-    "<p>Remarks: {remarks}</p>"
     "<p>Current status: {new_status}</p>"
     '<p>Track your request: <a href="{portal_url}">{portal_url}</a></p>'
 )
@@ -202,6 +207,8 @@ class EmailNotificationTests(TestCase):
             "{previous_status}"
         )
         with self.assertRaises(ValidationError):
+            validate_placeholders("Hi {remarks}")
+        with self.assertRaises(ValidationError):
             validate_placeholders("Hi {status_message}")
         with self.assertRaises(ValidationError):
             validate_placeholders("Hi {unknown_token}")
@@ -218,32 +225,28 @@ class EmailNotificationTests(TestCase):
     def test_render_escapes_dynamic_values_and_formats_status_label(self):
         subject, html, _text = render_email(
             "Request {request_number}",
-            "<p>Dear {student_name}</p><p>Status {new_status}: {remarks}</p>",
+            "<p>Dear {student_name}</p><p>Status {new_status}</p>",
             {
                 "student_name": "Asha <b>Test</b>",
                 "request_number": "REQ-1",
                 "new_status": "PAYMENT_PENDING",
-                "remarks": "<script>alert(1)</script>",
             },
         )
         self.assertEqual(subject, "Request REQ-1")
         self.assertIn("&lt;b&gt;Test&lt;/b&gt;", html)
         self.assertNotIn("<script>", html)
-        self.assertIn("Status Payment Pending:", html)
+        self.assertIn("Status Payment Pending", html)
         self.assertNotIn("&amp;lt;", html)  # no double-escaping
 
     def test_render_drops_optional_paragraphs_when_values_are_missing(self):
         _subject, html, text = render_email(
             "Hi {request_number}",
-            "<p>Document: {document_name}</p><p>Remarks: {remarks}</p>"
-            "<p>Request: {request_number}</p>",
+            "<p>Document: {document_name}</p><p>Request: {request_number}</p>",
             {},
         )
         self.assertNotIn("Document:", html)
-        self.assertNotIn("Remarks:", html)
         self.assertIn("Request:", html)
         self.assertNotIn("Document:", text)
-        self.assertNotIn("Remarks:", text)
 
     def test_preview_uses_sample_values_and_plain_text_matches_html_blocks(self):
         portal_url = "https://portal.example/requests/1"
@@ -349,7 +352,6 @@ class EmailNotificationTests(TestCase):
                 "new_status",
                 "previous_status",
                 "document_name",
-                "remarks",
                 "portal_url",
             },
         )
@@ -364,28 +366,34 @@ class EmailNotificationTests(TestCase):
                 "template_body": WORKFLOW_BODY,
                 "context": {
                     "new_status": "PAYMENT_PENDING",
-                    "remarks": "Blurry scan",
                 },
             },
             format="json",
         )
         self.assertEqual(resp.status_code, 200, resp.data)
-        self.assertEqual(resp.data["subject"], "Payment pending - REQ-2026-0001")
+        self.assertEqual(resp.data["subject"], "[SAMPLE] Payment pending - REQ-2026-0001")
         self.assertIn("awaiting payment verification", resp.data["html"])
-        self.assertIn("Remarks: Blurry scan", resp.data["html"])
+        self.assertNotIn("Remarks", resp.data["html"])
         self.assertEqual(len(mail.outbox), 0)
 
+        unsupported_context = self.client_admin.post(
+            f"/api/notifications/templates/{self.template.id}/preview/",
+            {"context": {"remarks": "Not supported"}},
+            format="json",
+        )
+        self.assertEqual(unsupported_context.status_code, 400)
+
     # -- dispatch core ---------------------------------------------------------
-    def test_dispatch_renders_status_and_remarks_from_event_context(self):
+    def test_dispatch_renders_status_without_workflow_remarks(self):
         request_obj = self.make_request("REQ-DISPATCH-1", RequestStatuses.SUBMITTED, self.verification_step)
         self.assertTrue(
             dispatch_notification(
                 request_obj,
                 NotificationContentKeys.SUBMITTED,
-                remarks="Documents received",
             )
         )
-        self.assert_one_email("Current status: Submitted", "Remarks: Documents received")
+        self.assert_one_email("Current status: Submitted")
+        self.assertNotIn("Remarks", mail.outbox[0].body)
         self.assertIn(
             "Your request REQ-DISPATCH-1 for Transcript Certificate has been submitted "
             "successfully on ",
@@ -407,7 +415,7 @@ class EmailNotificationTests(TestCase):
                 action_at=action_at,
             )
         )
-        self.assertIn("21 Dec 2026, 15:30 UTC", mail.outbox[0].body)
+        self.assertIn("21 Dec 2026, 21:00 IST", mail.outbox[0].body)
 
     def test_dispatch_renders_status_from_workflow_context(self):
         request_obj = self.make_request("REQ-DISPATCH-2", RequestStatuses.COMPLETED, self.issuance_step)
@@ -428,6 +436,41 @@ class EmailNotificationTests(TestCase):
         request_obj = self.make_request("REQ-DISPATCH-3", RequestStatuses.SUBMITTED, self.verification_step)
         self.assertTrue(dispatch_notification(request_obj, NotificationContentKeys.SUBMITTED))
         self.assertEqual(mail.outbox[0].subject, "Application received - REQ-DISPATCH-3")
+
+    def test_template_migration_removes_only_email_remarks_placeholders(self):
+        email_template = NotificationTemplate.objects.create(
+            name="Admin edited template",
+            channel="EMAIL",
+            subject="Reviewed {remarks} for {request_number}",
+            template_body=(
+                "<p>Custom instruction {remarks} remains.</p>\n"
+                "<p>Reason: {remarks}</p>"
+            ),
+        )
+        sms_template = NotificationTemplate.objects.create(
+            name="SMS template",
+            channel="SMS",
+            subject="{remarks}",
+            template_body="<p>{remarks}</p>",
+        )
+
+        migration = import_module(
+            "apps.notifications.migrations.0015_remove_remarks_from_email_templates"
+        )
+        migration.remove_remarks_placeholders(
+            django_apps,
+            SimpleNamespace(connection=connection),
+        )
+
+        email_template.refresh_from_db()
+        sms_template.refresh_from_db()
+        self.assertEqual(email_template.subject, "Reviewed for {request_number}")
+        self.assertEqual(
+            email_template.template_body,
+            "<p>Custom instruction remains.</p>\n",
+        )
+        self.assertIn("{remarks}", sms_template.subject)
+        self.assertIn("{remarks}", sms_template.template_body)
 
     def test_no_template_logs_and_skips_without_raising(self):
         NotificationTemplate.objects.all().delete()
@@ -543,11 +586,12 @@ class EmailNotificationTests(TestCase):
         message = self.assert_one_email("Payment verified", "REQ-CONFIRM")
         self.assertEqual(message.subject, "Payment verified - REQ-CONFIRM")
 
-    def test_reject_payment_sends_payment_issue_with_reason(self):
+    def test_reject_payment_sends_payment_issue_without_reason(self):
         _request_obj, payment = self._payment_stage_request("REQ-REJECTPAY")
         with self.captureOnCommitCallbacks(execute=True):
             reject_payment(payment, self.staff_user, "Amount mismatch on challan", {})
-        self.assert_one_email("Amount mismatch on challan")
+        self.assert_one_email("Current status: Payment Issue")
+        self.assertNotIn("Amount mismatch on challan", mail.outbox[0].body)
 
     # -- trigger mapping: department queue --------------------------------------
     def _submitted_with_docs(self, number="REQ-DOCS"):
@@ -577,7 +621,10 @@ class EmailNotificationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         request_obj.refresh_from_db()
         self.assertEqual(request_obj.current_status, RequestStatuses.SUBMITTED)
-        self.assert_one_email("Extra Supporting Document", "Unreadable copy")
+        optional.refresh_from_db()
+        self.assertEqual(optional.rejection_remarks, "Unreadable copy")
+        self.assert_one_email("Extra Supporting Document")
+        self.assertNotIn("Unreadable copy", mail.outbox[0].body)
 
     def test_reject_mandatory_document_sends_exactly_one_document_rejected(self):
         request_obj, mandatory, _optional = self._submitted_with_docs("REQ-REJMANDOC")
@@ -590,11 +637,10 @@ class EmailNotificationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         request_obj.refresh_from_db()
         self.assertEqual(request_obj.current_status, RequestStatuses.RETURNED)
-        self.assert_one_email(
-            "Community Certificate",
-            "Current status: Returned",
-            "Remarks: Wrong certificate",
-        )
+        document = Document.objects.get(pk=mandatory.pk)
+        self.assertEqual(document.rejection_remarks, "Wrong certificate")
+        self.assert_one_email("Community Certificate", "Current status: Returned")
+        self.assertNotIn("Wrong certificate", mail.outbox[0].body)
 
     def test_explicit_return_sends_returned(self):
         request_obj, _m, _o = self._submitted_with_docs("REQ-RETURN")
@@ -604,7 +650,8 @@ class EmailNotificationTests(TestCase):
                 {"remarks": "Please correct the details"}, format="json", HTTP_HOST="localhost",
             )
         self.assertEqual(resp.status_code, 200)
-        self.assert_one_email("Current status: Returned", "Remarks: Please correct the details")
+        self.assert_one_email("Current status: Returned")
+        self.assertNotIn("Please correct the details", mail.outbox[0].body)
 
     def test_forward_sends_key_of_new_status(self):
         request_obj, mandatory, optional = self._submitted_with_docs("REQ-FORWARD")

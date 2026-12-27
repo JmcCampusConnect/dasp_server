@@ -58,11 +58,6 @@ SUPPORTED_PLACEHOLDERS = {
         "sample": "Community Certificate",
         "required": False,
     },
-    "remarks": {
-        "description": "Staff remarks, comments, or reason for return/rejection",
-        "sample": "All required documents verified successfully.",
-        "required": False,
-    },
     "portal_url": {
         "description": "Direct link to view request on the student portal",
         "sample": "http://localhost:5173/requests/my/1",
