@@ -11,17 +11,22 @@ class LoginSerializer(serializers.Serializer):
     tab_id = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs):
-        username = attrs.get("username")
+        username = (attrs.get("username") or "").strip()
         password = attrs.get("password")
 
+        queryset = User.objects.select_related("role_id", "service_department_id")
         try:
-            user = User.objects.select_related(
-                "role_id", "service_department_id"
-            ).get(username=username)
+            user = queryset.get(username__iexact=username)
         except User.DoesNotExist:
             raise AuthenticationFailed(
                 "Invalid username or password.", code="invalid_credentials"
             )
+        except User.MultipleObjectsReturned:
+            user = queryset.filter(username=username).first()
+            if user is None:
+                raise AuthenticationFailed(
+                    "Invalid username or password.", code="invalid_credentials"
+                )
 
         if not user.is_active or not check_password(password, user.password_hash):
             raise AuthenticationFailed(

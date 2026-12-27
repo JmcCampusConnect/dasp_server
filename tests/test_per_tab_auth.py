@@ -349,3 +349,17 @@ class PerTabAuthTests(TestCase):
                 session_id=expired.data["session_id"]
             ).exists()
         )
+
+    def test_login_username_is_case_insensitive(self):
+        from apps.accounts.backends import CommonUserBackend
+
+        for variant in ("usera", "USERA", "  UsErA  "):
+            res = login(self.anon, variant, tab_id=f"tab-{variant.strip()}")
+            self.assertEqual(res.status_code, 200, res.data)
+            self.assertEqual(res.data["user"]["username"], "userA")
+
+        backend = CommonUserBackend()
+        self.assertEqual(
+            backend.authenticate(None, username="USERA", password=PASSWORD),
+            self.user_a,
+        )
