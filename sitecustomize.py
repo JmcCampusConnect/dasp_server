@@ -13,7 +13,6 @@ from pathlib import Path
 import sys
 import types
 
-# Ensure PostgreSQL client library (libpq) is discoverable by psycopg on Windows
 if sys.platform == 'win32':
     pg_base = Path(r'C:\Program Files\PostgreSQL')
     if pg_base.is_dir():
@@ -31,6 +30,7 @@ if sys.platform == 'win32':
 
 
 def _make_base62_module() -> types.ModuleType:
+    
     alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
     base = len(alphabet)
 
