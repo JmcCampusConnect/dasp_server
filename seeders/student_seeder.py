@@ -28,7 +28,7 @@ def run() -> dict[str, Any]:
             "register_number": "24MCA066",
             "name": "Mohamed Jainul Haneef M I",
             "email": "student066@example.com",
-            "dob": date(2000, 4, 1),
+            "dob": date(2000, 12, 31),
             "year_of_admission": "2024",
             "section": "A",
             "stream": "SFM",
