@@ -64,6 +64,7 @@ class QueueFieldValueSerializer(serializers.ModelSerializer):
     field_label = serializers.CharField(source='field_id.field_label', read_only=True)
     field_type = serializers.CharField(source='field_id.field_type', read_only=True)
     display_order = serializers.IntegerField(source='field_id.display_order', read_only=True)
+    conditional_logic = serializers.JSONField(source='field_id.conditional_logic', read_only=True)
 
     class Meta:
         model = RequestFieldValue
@@ -74,6 +75,7 @@ class QueueFieldValueSerializer(serializers.ModelSerializer):
             'field_type',
             'field_value',
             'display_order',
+            'conditional_logic',
         ]
 
 
