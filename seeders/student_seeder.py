@@ -1,6 +1,5 @@
 from __future__ import annotations
 from typing import Any
-from django.contrib.auth.hashers import make_password
 from datetime import date
 
 try:
@@ -63,7 +62,7 @@ def run() -> dict[str, Any]:
 
     created = 0
     existing = 0
-    default_password = make_password("jmc")  
+    from apps.students.utils import dob_to_initial_password
 
     for data in students_data:
         reg_no = data["register_number"]
@@ -74,12 +73,14 @@ def run() -> dict[str, Any]:
             username=reg_no,
             defaults={
                 "email": data["email"],
-                "password_hash": default_password,
+                "password_hash": "",
                 "role_id": student_role,
                 "is_active": data["status"],
             },
         )
         if user_created:
+            user.set_password(dob_to_initial_password(data["dob"]))
+            user.save(update_fields=["password_hash"])
             print(f"  Created user: {reg_no}")
         elif user.is_active != data["status"]:
             user.is_active = data["status"]

@@ -1,5 +1,6 @@
 import uuid
 
+from django.contrib.auth.hashers import make_password
 from django.db import models
 from django.utils import timezone
 
@@ -59,6 +60,9 @@ class User(models.Model):
 
     USERNAME_FIELD = 'username'
     REQUIRED_FIELDS = ['email']
+
+    def set_password(self, raw_password):
+        self.password_hash = make_password(raw_password)
 
     @property
     def is_authenticated(self):
