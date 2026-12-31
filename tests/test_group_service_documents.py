@@ -76,7 +76,7 @@ class GroupServiceDocumentTests(TestCase):
             name="Group Proof Service",
             service_department_id=self.department,
             base_fee=100.00,
-            status=True,
+            is_active=True,
         )
 
         # Workflow steps

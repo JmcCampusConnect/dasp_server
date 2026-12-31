@@ -19,17 +19,31 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
     serializer_class = AcademicDepartmentSerializer
     pagination_class = StandardPagination
     permission_classes = [IsAuthenticated, IsSystemAdmin]
-    ordering_fields = ["code", "stream", "type", "category", "degree", "branch", "status", "updated_at"]
+    ordering_fields = ["code", "stream", "type", "category", "degree", "branch", "is_active", "updated_at"]
     ordering = ["code", "id"]
 
+    @staticmethod
+    def _parse_is_active_filter(query_params):
+        """Parse ?is_active=... (with legacy ?status=... fallback) to True/False/None."""
+        raw_val = (
+            query_params.get("is_active")
+            or query_params.get("status")
+            or ""
+        ).strip().lower()
+        if not raw_val or raw_val == "all":
+            return None
+        if raw_val in ("true", "1", "active"):
+            return True
+        if raw_val in ("false", "0", "inactive"):
+            return False
+        return "invalid"
+
     def get_queryset(self):
-
-        status_filter = self.request.query_params.get("status", "").strip().lower()
-
-        if status_filter == "active":
-            qs = AcademicDepartment.objects.filter(status__iexact="active")
-        elif status_filter == "inactive":
-            qs = AcademicDepartment.objects.exclude(status__iexact="active")
+        parsed_active = self._parse_is_active_filter(self.request.query_params)
+        if parsed_active == "invalid":
+            qs = AcademicDepartment.objects.none()
+        elif parsed_active is not None:
+            qs = AcademicDepartment.objects.filter(is_active=parsed_active)
         else:
             qs = AcademicDepartment.objects.all()
 
@@ -78,10 +92,10 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
         new_data = self.get_serializer(updated_instance).data
 
         changes = {}
-        status_changed = False
+        is_active_changed = False
 
-        old_status = old_data.get('status', '').lower()
-        new_status = new_data.get('status', '').lower()
+        old_is_active = old_data.get('is_active')
+        new_is_active = new_data.get('is_active')
 
         for key, new_value in new_data.items():
             old_value = old_data.get(key)
@@ -92,13 +106,13 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                     'new': new_value,
                 }
 
-                if key == 'status':
-                    status_changed = True
+                if key == 'is_active':
+                    is_active_changed = True
 
-        if status_changed and len(changes) == 1:
-            if old_status == 'active' and new_status == 'inactive':
+        if is_active_changed and len(changes) == 1:
+            if old_is_active is True and new_is_active is False:
                 action = 'DEACTIVATE'
-            elif old_status == 'inactive' and new_status == 'active':
+            elif old_is_active is False and new_is_active is True:
                 action = 'ACTIVATE'
             else:
                 action = 'UPDATE'
@@ -120,8 +134,8 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
         snapshot = self.get_serializer(instance).data
         object_id = instance.pk
 
-        instance.status = 'inactive'
-        instance.save(update_fields=['status', 'updated_at'])
+        instance.is_active = False
+        instance.save(update_fields=['is_active', 'updated_at'])
 
         AuditLog.log(
             request=request,
@@ -140,8 +154,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
     def activate(self, request, pk=None):
         instance = self.get_object()
 
-        current_status = str(instance.status or '').strip().lower()
-        if current_status == 'active':
+        if instance.is_active:
             return Response(
                 {"detail": "Academic Department is already active."},
                 status=status.HTTP_400_BAD_REQUEST
@@ -151,7 +164,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
         conflict = AcademicDepartment.objects.filter(
             code__iexact=instance.code,
             stream__iexact=instance.stream,
-            status__iexact='active'
+            is_active=True
         ).exclude(pk=instance.pk).first()
 
         if conflict:
@@ -165,11 +178,11 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT
             )
 
-        old_status = instance.status
-        instance.status = 'active'
+        old_is_active = instance.is_active
+        instance.is_active = True
 
         try:
-            instance.save(update_fields=['status', 'updated_at'])
+            instance.save(update_fields=['is_active', 'updated_at'])
         except IntegrityError:
             return Response(
                 {
@@ -187,9 +200,9 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
             obj=instance,
             object_id=instance.pk,
             changes={
-                'status': {
-                    'old': old_status,
-                    'new': instance.status,
+                'is_active': {
+                    'old': old_is_active,
+                    'new': instance.is_active,
                 }
             }
         )
@@ -202,11 +215,11 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="options")
     def get_options(self, request):
-        status_param = request.query_params.get("status", "").strip().lower()
-        if status_param == "active":
-            base_qs = AcademicDepartment.objects.filter(status__iexact="active")
-        elif status_param == "inactive":
-            base_qs = AcademicDepartment.objects.exclude(status__iexact="active")
+        parsed_active = self._parse_is_active_filter(request.query_params)
+        if parsed_active == "invalid":
+            base_qs = AcademicDepartment.objects.none()
+        elif parsed_active is not None:
+            base_qs = AcademicDepartment.objects.filter(is_active=parsed_active)
         else:
             base_qs = AcademicDepartment.objects.all()
 
@@ -225,9 +238,9 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 "degree": (r.get("degree") or "").strip(),
                 "branch": (r.get("branch") or "").strip(),
                 "code": (r.get("code") or "").strip(),
-                "status": (r.get("status") or "").strip().lower(),
+                "is_active": bool(r.get("is_active")),
             }
-            for r in base_qs.values("stream", "type", "category", "degree", "branch", "code", "status").distinct()
+            for r in base_qs.values("stream", "type", "category", "degree", "branch", "code", "is_active").distinct()
         ]
 
         model_streams = [choice[0] for choice in AcademicDepartment.STREAM_CHOICES]
@@ -304,7 +317,6 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
         headers = ["Code", "Stream", "Degree", "Branch", "Type", "Category", "Status"]   
         ws.append(headers)
         for dept in qs:
-            is_dept_active = str(dept.status or '').strip().lower() == 'active'
             ws.append([
                 dept.code,
                 dept.stream,
@@ -312,7 +324,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 dept.branch,
                 dept.type,
                 dept.category,
-                "Active" if is_dept_active else "Inactive",
+                "Active" if dept.is_active else "Inactive",
             ])
 
         response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -333,7 +345,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
     def _extract_header_map(self, header_row):
         """Map required and optional fields to column indices."""
         REQUIRED_FIELDS = {"code", "stream", "degree", "branch", "type", "category"}
-        OPTIONAL_FIELDS = {"status"}
+        OPTIONAL_FIELDS = {"is_active", "is active", "status"}
 
         col_map = {}
 
@@ -349,8 +361,8 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
             if name in REQUIRED_FIELDS and name not in col_map:
                 col_map[name] = idx
 
-            elif name in OPTIONAL_FIELDS and name not in col_map:
-                col_map[name] = idx
+            elif name in OPTIONAL_FIELDS and "is_active" not in col_map:
+                col_map["is_active"] = idx
 
         missing = REQUIRED_FIELDS - set(col_map.keys())
         return col_map, missing
@@ -437,22 +449,30 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
             dept_type = get_val("type")
             category = get_val("category")
 
-            department_status = "active"
+            is_active = True
             row_errors = []
 
-            if "status" in col_map:
-                raw_status = get_val("status")
+            if "is_active" in col_map:
+                raw_status = get_val("is_active")
                 if raw_status:
                     status_map = {
-                        "active": "active",
-                        "inactive": "inactive",
+                        "active": True,
+                        "true": True,
+                        "1": True,
+                        "yes": True,
+                        "inactive": False,
+                        "false": False,
+                        "0": False,
+                        "no": False,
                     }
-                    department_status = status_map.get(raw_status.lower())
+                    parsed_active = status_map.get(raw_status.lower())
 
-                    if department_status is None:
+                    if parsed_active is None:
                         row_errors.append(
-                            f"Invalid Status '{raw_status}'. Allowed values: active, inactive."
+                            f"Invalid Status '{raw_status}'. Allowed values: true, false, active, inactive."
                         )
+                    else:
+                        is_active = parsed_active
 
             row_data = {
                 "row_number": row_idx,
@@ -462,7 +482,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 "branch": branch,
                 "type": dept_type,
                 "category": category,
-                "department_status": department_status,
+                "is_active": is_active,
                 "status": "NEW",
                 "errors": []
             }
@@ -609,7 +629,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 "branch": r["branch"],
                 "type": r["type"],
                 "category": r["category"],
-                "department_status": r.get("department_status", "active"),
+                "is_active": r.get("is_active", True),
             }
             for r in valid_rows
         ]
@@ -633,7 +653,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 branch=item['branch'],
                 type=item['type'],
                 category=item['category'],
-                status=item['department_status'],
+                is_active=item['is_active'],
             ))
 
         with transaction.atomic():
@@ -667,21 +687,29 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
         errors = []
 
         for idx, item in enumerate(items, start=1):
-            department_status = str(
-                item.get('department_status', 'active')
-            ).strip().lower()
+            raw_is_active = item.get('is_active')
+            if raw_is_active is None:
+                raw_is_active = item.get('department_status', True)
 
-            if department_status not in ('active', 'inactive'):
-                errors.append({
-                    "item": idx,
-                    "code": item.get('code'),
-                    "errors": {
-                        "department_status": [
-                            "Invalid status. Allowed values: active, inactive."
-                        ]
-                    }
-                })
-                continue
+            if isinstance(raw_is_active, bool):
+                is_active = raw_is_active
+            else:
+                normalized_active = str(raw_is_active).strip().lower()
+                if normalized_active in ('active', 'true', '1', 'yes'):
+                    is_active = True
+                elif normalized_active in ('inactive', 'false', '0', 'no'):
+                    is_active = False
+                else:
+                    errors.append({
+                        "item": idx,
+                        "code": item.get('code'),
+                        "errors": {
+                            "is_active": [
+                                "Invalid is_active value. Allowed values: true, false, active, inactive."
+                            ]
+                        }
+                    })
+                    continue
             serializer = AcademicDepartmentSerializer(data=item)
             if not serializer.is_valid():
                 errors.append({
@@ -707,7 +735,7 @@ class AcademicDepartmentViewSet(viewsets.ModelViewSet):
                 branch=serializer.validated_data['branch'],
                 type=serializer.validated_data['type'],
                 category=serializer.validated_data['category'],
-                status=department_status,
+                is_active=is_active,
             ))
 
         if errors and not valid_departments:

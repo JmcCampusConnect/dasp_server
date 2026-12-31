@@ -132,13 +132,13 @@ class ServiceSerializer(serializers.ModelSerializer):
             "department_code",
             "base_fee",
             "sla_days",
-            "status",
+            "is_active",
             "created_at",
             "updated_at",
             "custom_fields",
             "workflow_steps",
         ]
-        read_only_fields = ["id", "code", "status", "created_at", "updated_at"]
+        read_only_fields = ["id", "code", "is_active", "created_at", "updated_at"]
         extra_kwargs = {
             "service_department_id": {"write_only": True, "required": False},
         }
@@ -509,7 +509,7 @@ class ServiceDirectoryDepartmentSerializer(serializers.ModelSerializer):
         fields = ['id', 'code', 'name', 'services']
 
     def get_services(self, obj):
-        enabled_services = obj.service_set.filter(status=True).annotate(
+        enabled_services = obj.service_set.filter(is_active=True).annotate(
             document_count=Count('servicedocument')
         ).order_by('name')
         return ServiceDirectoryServiceSerializer(enabled_services, many=True).data

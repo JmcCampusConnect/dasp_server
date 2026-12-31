@@ -304,17 +304,15 @@ class ReportOptionsView(APIView):
 
         # 2. Services
         if user.is_system_admin():
-            services_qs = Service.objects.filter(status=True).order_by('name')
+            services_qs = Service.objects.filter(is_active=True).order_by('name')
         else:
             dept_id = getattr(user.service_department_id, 'id', None)
-            services_qs = Service.objects.filter(service_department_id=dept_id, status=True).order_by('name')
+            services_qs = Service.objects.filter(service_department_id=dept_id, is_active=True).order_by('name')
 
         services = ServiceOptionSerializer(services_qs, many=True).data
 
         # 3. Academic Departments (deduplicated by code and degree/branch name)
-        acad_qs = AcademicDepartment.objects.filter(
-            Q(status__iexact='active') | Q(status__iexact='true') | Q(status=True)
-        ).order_by('code', 'id')
+        acad_qs = AcademicDepartment.objects.filter(is_active=True).order_by('code', 'id')
 
         seen_depts = set()
         unique_acad_depts = []

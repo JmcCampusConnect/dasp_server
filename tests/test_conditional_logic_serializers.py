@@ -61,7 +61,7 @@ class ConditionalLogicSerializerTestCase(TestCase):
             service_department_id=svc_dept,
             base_fee=0,
             sla_days=5,
-            status=True,
+            is_active=True,
         )
 
         cls.purpose_field = ServiceField.objects.create(

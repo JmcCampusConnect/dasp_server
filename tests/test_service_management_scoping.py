@@ -77,7 +77,7 @@ class ScopeBasedServiceManagementTests(TestCase):
             service_department_id=cls.dept_a,
             base_fee=100.00,
             sla_days=5,
-            status=True,
+            is_active=True,
         )
         cls.srv_a2 = Service.objects.create(
             code='SRV-A2',
@@ -85,7 +85,7 @@ class ScopeBasedServiceManagementTests(TestCase):
             service_department_id=cls.dept_a,
             base_fee=150.00,
             sla_days=10,
-            status=False,
+            is_active=False,
         )
         cls.srv_b1 = Service.objects.create(
             code='SRV-B1',
@@ -93,7 +93,7 @@ class ScopeBasedServiceManagementTests(TestCase):
             service_department_id=cls.dept_b,
             base_fee=200.00,
             sla_days=7,
-            status=True,
+            is_active=True,
         )
 
         # Child Resources
@@ -164,6 +164,25 @@ class ScopeBasedServiceManagementTests(TestCase):
         self.assertIn('SRV-A1', codes)
         self.assertIn('SRV-A2', codes)
         self.assertNotIn('SRV-B1', codes)
+
+    def test_can_filter_services_by_is_active(self):
+        self.client.force_authenticate(user=self.sysadmin)
+        active_res = self.client.get('/api/services/?is_active=true')
+        self.assertEqual(active_res.status_code, status.HTTP_200_OK)
+        active_items = _get_items(active_res)
+        active_codes = [s['code'] for s in active_items]
+        self.assertIn('SRV-A1', active_codes)
+        self.assertIn('SRV-B1', active_codes)
+        self.assertNotIn('SRV-A2', active_codes)
+        self.assertTrue(all(s['is_active'] is True for s in active_items))
+
+        inactive_res = self.client.get('/api/services/?is_active=false')
+        self.assertEqual(inactive_res.status_code, status.HTTP_200_OK)
+        inactive_items = _get_items(inactive_res)
+        inactive_codes = [s['code'] for s in inactive_items]
+        self.assertIn('SRV-A2', inactive_codes)
+        self.assertNotIn('SRV-A1', inactive_codes)
+        self.assertTrue(all(s['is_active'] is False for s in inactive_items))
 
     def test_dept_admin_only_sees_own_department_services(self):
         self.client.force_authenticate(user=self.admin_a)
@@ -337,7 +356,7 @@ class ScopeBasedServiceManagementTests(TestCase):
         res = self.client.delete(f'/api/services/{self.srv_a1.id}/')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.srv_a1.refresh_from_db()
-        self.assertFalse(self.srv_a1.status)
+        self.assertFalse(self.srv_a1.is_active)
 
     def test_dept_admin_cannot_toggle_foreign_service_status(self):
         self.client.force_authenticate(user=self.admin_a)
