@@ -75,8 +75,7 @@ def build_event_context(
 ) -> dict[str, str]:
     """Build the placeholder context for one dispatch."""
     action_at = action_at or timezone.now()
-    frontend_base = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    portal_url = f"{frontend_base}/layout/my-requests"
+    portal_url = settings.FRONTEND_URL.rstrip("/")
 
     service_name = ""
     department_name = ""

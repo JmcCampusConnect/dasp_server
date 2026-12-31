@@ -4,9 +4,9 @@ from django.db.models.functions import Lower
 
 
 class PaymentStatuses:
-    PENDING = "Pending"
-    SUCCESS = "Success"
-    ISSUE = "Issue"
+    PENDING = "PENDING"
+    SUCCESS = "SUCCESS"
+    ISSUE = "ISSUE"
 
 
 class Payment(models.Model):
@@ -26,9 +26,9 @@ class Payment(models.Model):
     payment_status = models.CharField(
         max_length=20,
         choices=[
-            (PaymentStatuses.PENDING, "Pending"),
-            (PaymentStatuses.SUCCESS, "Success"),
-            (PaymentStatuses.ISSUE, "Issue"),
+            (PaymentStatuses.PENDING, "PENDING"),
+            (PaymentStatuses.SUCCESS, "SUCCESS"),
+            (PaymentStatuses.ISSUE, "ISSUE"),
         ],
         default=PaymentStatuses.PENDING,
     )

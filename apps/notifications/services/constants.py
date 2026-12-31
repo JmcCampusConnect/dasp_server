@@ -64,7 +64,7 @@ SUPPORTED_PLACEHOLDERS = {
     },
     "portal_url": {
         "description": "Link to the student's request tracking page",
-        "sample": "http://localhost:5173/layout/my-requests",
+        "sample": "https://portal.example",
         "required": False,
     },
 }

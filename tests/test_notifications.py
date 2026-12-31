@@ -252,7 +252,7 @@ class EmailNotificationTests(TestCase):
         self.assertNotIn("Document:", text)
 
     def test_preview_uses_sample_values_and_plain_text_matches_html_blocks(self):
-        portal_url = "https://portal.example/layout/my-requests"
+        portal_url = "https://portal.example"
         _subject, _html, text = render_email(
             "Update {request_number}",
             "<p>Dear {student_name},</p><p>Current status: {new_status}</p>"
@@ -443,12 +443,13 @@ class EmailNotificationTests(TestCase):
             dispatch_notification(request_obj, NotificationContentKeys.SUBMITTED)
         )
 
-        tracking_url = "https://portal.example/layout/my-requests"
+        tracking_url = "https://portal.example"
         message = mail.outbox[0]
         html_content = message.alternatives[0][0]
         self.assertEqual(message.body.count(tracking_url), 1)
         self.assertEqual(html_content.count("<a "), 1)
         self.assertEqual(html_content.count(f'href="{tracking_url}"'), 1)
+        self.assertNotIn("/layout/my-requests", message.body)
         self.assertNotIn(f"/requests/my/{request_obj.id}", message.body)
 
     def test_dispatch_uses_workflow_action_timestamp_in_configured_timezone(self):
@@ -557,6 +558,43 @@ class EmailNotificationTests(TestCase):
             email_template.template_body,
             f'<p>Admin-edited message: <a href="{common_tracking_url}">'
             f"{common_tracking_url}</a></p>",
+        )
+        self.assertEqual(sms_template.subject, old_tracking_url)
+        self.assertEqual(sms_template.template_body, f"<p>{old_tracking_url}</p>")
+
+    def test_root_tracking_url_migration_preserves_content_and_non_email_rows(self):
+        old_tracking_url = "https://portal.example/layout/my-requests"
+        email_template = NotificationTemplate.objects.create(
+            name="Admin edited tracking template",
+            channel="EMAIL",
+            subject="Status: {portal_url}/layout/my-requests",
+            template_body=(
+                f'<p>Admin-edited message: <a href="{old_tracking_url}">'
+                f"{old_tracking_url}</a></p>"
+            ),
+        )
+        sms_template = NotificationTemplate.objects.create(
+            name="SMS root tracking template",
+            channel="SMS",
+            subject=old_tracking_url,
+            template_body=f"<p>{old_tracking_url}</p>",
+        )
+
+        migration = import_module(
+            "apps.notifications.migrations.0017_frontend_root_tracking_url"
+        )
+        migration.update_email_tracking_urls(
+            django_apps,
+            SimpleNamespace(connection=connection),
+        )
+
+        email_template.refresh_from_db()
+        sms_template.refresh_from_db()
+        self.assertEqual(email_template.subject, "Status: {portal_url}")
+        self.assertEqual(
+            email_template.template_body,
+            '<p>Admin-edited message: <a href="{portal_url}">'
+            "{portal_url}</a></p>",
         )
         self.assertEqual(sms_template.subject, old_tracking_url)
         self.assertEqual(sms_template.template_body, f"<p>{old_tracking_url}</p>")
@@ -710,7 +748,7 @@ class EmailNotificationTests(TestCase):
     # -- trigger mapping: payments ---------------------------------------------
     def test_paid_submit_sends_payment_pending(self):
         request_obj = self.make_request("REQ-PAID-SUBMIT", RequestStatuses.DRAFT, self.payment_step)
-        payment = Payment.objects.create(
+        Payment.objects.create(
             request_id=request_obj, amount=Decimal("125.00"),
             payment_status=PaymentStatuses.PENDING,
         )
