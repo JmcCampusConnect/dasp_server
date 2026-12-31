@@ -3,7 +3,6 @@ import datetime as dt
 import io
 
 import openpyxl
-from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -26,6 +25,7 @@ from common.pagination import StandardPagination
 from .models import Student
 from .permissions import IsStudentManagementAdmin
 from .serializers import StudentSerializer
+from .utils import dob_to_initial_password
 
 
 class StudentViewSet(viewsets.ModelViewSet):
@@ -406,9 +406,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         if instance.user_id:
-            instance.user_id.password_hash = make_password(
-                serializer.validated_data['password']
-            )
+            instance.user_id.set_password(serializer.validated_data['password'])
             instance.user_id.save(update_fields=['password_hash', 'updated_at'])
             revoke_user_sessions(instance.user_id, "password_changed")
 
@@ -676,13 +674,14 @@ class StudentViewSet(viewsets.ModelViewSet):
         created_count = 0
         with transaction.atomic():
             for row in valid_rows:
-                user = User.objects.create(
+                user = User(
                     username=row['register_number'],
                     email=row['email'],
-                    password_hash=make_password(row['dob'].isoformat()),
                     role_id=role,
                     is_active=True,
                 )
+                user.set_password(dob_to_initial_password(row['dob']))
+                user.save()
 
                 Student.objects.create(
                     register_number=row['register_number'],

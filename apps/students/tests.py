@@ -45,7 +45,7 @@ class StudentSerializerDepartmentTests(TestCase):
                 'register_number': '12CSE0001',
                 'name': 'John Doe',
                 'year_of_admission': '2026',
-                'dob': '01-01-2006',
+                'dob': '15-08-2003',
                 'stream': 'SFM',
                 'mobile_number': '9876543210',
                 'status': True,
@@ -61,6 +61,10 @@ class StudentSerializerDepartmentTests(TestCase):
         self.assertEqual(student.user_id.username, '12CSE0001')
         self.assertTrue(User.objects.filter(username='12CSE0001').exists())
         self.assertTrue(Student.objects.filter(register_number='12CSE0001').exists())
+        student.refresh_from_db()
+        self.assertEqual(student.dob, dt.date(2003, 8, 15))
+        self.assertNotEqual(student.user_id.password_hash, '15082003')
+        self.assertTrue(check_password('15082003', student.user_id.password_hash))
 
     def test_create_student_returns_error_when_department_code_is_missing(self):
         serializer = StudentSerializer(
@@ -301,7 +305,9 @@ class StudentSerializerDepartmentTests(TestCase):
         serializer.save()
 
         user.refresh_from_db()
-        self.assertTrue(check_password('2006-01-02', user.password_hash))
+        self.assertTrue(check_password('02012006', user.password_hash))
+        student.refresh_from_db()
+        self.assertEqual(student.dob, dt.date(2006, 1, 2))
 
     def test_update_student_derives_academic_department_from_register_number(self):
         serializer = StudentSerializer(
@@ -869,6 +875,9 @@ class StudentExcelImportTests(TestCase):
         self.assertEqual(alice.stream, 'SFM')
         self.assertTrue(alice.status)
         self.assertTrue(alice.user_id.is_active)
+        self.assertEqual(alice.dob, dt.date(2005, 3, 15))
+        self.assertNotEqual(alice.user_id.password_hash, '15032005')
+        self.assertTrue(check_password('15032005', alice.user_id.password_hash))
 
         bob = Student.objects.select_related('user_id', 'academic_department_id').get(
             register_number='24MCA102'

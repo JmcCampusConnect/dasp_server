@@ -1,4 +1,3 @@
-from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from rest_framework import serializers
 
@@ -8,6 +7,7 @@ from apps.accounts.services import revoke_user_sessions
 from apps.departments.models import AcademicDepartment
 
 from .models import Student
+from .utils import dob_to_initial_password
 
 
 class StudentSerializer(serializers.ModelSerializer):
@@ -194,13 +194,14 @@ class StudentSerializer(serializers.ModelSerializer):
         validated_data.pop('academic_department_id', None)
         email = validated_data.pop('email', None)
 
-        user = User.objects.create(
+        user = User(
             username=register_number,
             email=email,
-            password_hash=make_password(dob.isoformat()),
             role_id=role,
             is_active=bool(validated_data.get('status', True)),
         )
+        user.set_password(dob_to_initial_password(dob))
+        user.save()
 
         student = Student.objects.create(
             user_id=user,
@@ -236,7 +237,7 @@ class StudentSerializer(serializers.ModelSerializer):
             if email_was_provided:
                 instance.user_id.email = email
             if dob_changed and dob:
-                instance.user_id.password_hash = make_password(dob.isoformat())
+                instance.user_id.set_password(dob_to_initial_password(dob))
             instance.user_id.role_id = role
             instance.user_id.is_active = bool(instance.status)
             instance.user_id.save()
