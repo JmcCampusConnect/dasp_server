@@ -56,7 +56,7 @@ def run() -> dict[str, Any]:
         {
             "role": "STUDENT",
             "username": "24MCA066",
-            "email": "student066@example.com",
+            "email": "jainulhaneef03@gmail.com",
             "service_department_code": None,
         }
     ]

@@ -95,10 +95,9 @@ class User(models.Model):
 
 
 class UserSession(models.Model):
+
     id = models.BigAutoField(primary_key=True)
     session_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    # Field is named ``user_id`` per spec, so ``session.user_id`` is the User
-    # object and ``session.user_id_id`` is the integer FK value.
     user_id = models.ForeignKey(
         "accounts.User",
         db_column="user_id",
