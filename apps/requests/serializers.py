@@ -16,7 +16,7 @@ class RequestCreateSerializer(serializers.Serializer):
             service = Service.objects.get(pk=value)
         except Service.DoesNotExist:
             raise serializers.ValidationError("Service not found.")
-        if not service.status:
+        if not service.is_active:
             raise serializers.ValidationError("Service is not currently available.")
         return value
 

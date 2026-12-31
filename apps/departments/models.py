@@ -35,11 +35,6 @@ class AcademicDepartment(models.Model):
         ('Aided', 'Aided'),
     )
 
-    STATUS_CHOICES = (
-        ('active', 'Active'),
-        ('inactive', 'Inactive'),
-    )
-
     id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=20)
     stream = models.CharField(max_length=10, choices=STREAM_CHOICES, default='SFM')
@@ -47,11 +42,7 @@ class AcademicDepartment(models.Model):
     branch = models.CharField(max_length=100)
     type = models.CharField(max_length=100, choices=TYPE_CHOICES)
     category = models.CharField(max_length=100, choices=CATEGORY_CHOICES)
-    status = models.CharField(
-        max_length=10,
-        choices=STATUS_CHOICES,
-        default='active'
-    )
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

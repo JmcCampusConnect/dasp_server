@@ -14,7 +14,7 @@ class ServiceFeeQuoteView(APIView):
 
     def post(self, request, service_id):
         service = get_object_or_404(
-            Service.objects.filter(status=True),
+            Service.objects.filter(is_active=True),
             pk=service_id,
         )
 

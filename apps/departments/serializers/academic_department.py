@@ -7,18 +7,15 @@ class AcademicDepartmentSerializer(serializers.ModelSerializer):
     stream = serializers.CharField(max_length=10)
     type = serializers.CharField(max_length=100)
     category = serializers.CharField(max_length=100)
-    status = serializers.ChoiceField(
-        choices=AcademicDepartment.STATUS_CHOICES,
-        read_only=True
-    )
+    is_active = serializers.BooleanField(read_only=True)
     
     class Meta:
         model = AcademicDepartment
         fields = [
             "id", "stream", "type", "category", "degree", "branch", "code", 
-            "status", "created_at", "updated_at"
+            "is_active", "created_at", "updated_at"
         ]
-        read_only_fields = ["id", "status", "created_at", "updated_at"]
+        read_only_fields = ["id", "is_active", "created_at", "updated_at"]
         validators = []
 
 
@@ -119,10 +116,4 @@ class AcademicDepartmentSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     "code": ["Academic department already exists."]
                 })
-        return data
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        raw_status = str(instance.status or '').strip().lower()
-        data['status'] = 'active' if raw_status == 'active' else 'inactive'
         return data

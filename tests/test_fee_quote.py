@@ -29,7 +29,7 @@ class ServiceFeeQuoteTests(TestCase):
             name="Fee Quote Service",
             service_department_id=self.department,
             base_fee=Decimal("0.00"),
-            status=True,
+            is_active=True,
         )
 
         self.reprint_field = ServiceField.objects.create(
@@ -161,8 +161,8 @@ class ServiceFeeQuoteTests(TestCase):
         )
         self.assertEqual(unknown_response.status_code, status.HTTP_404_NOT_FOUND)
 
-        self.service.status = False
-        self.service.save(update_fields=["status"])
+        self.service.is_active = False
+        self.service.save(update_fields=["is_active"])
         inactive_response = self.client.post(
             self.url,
             {"answers": {}},
