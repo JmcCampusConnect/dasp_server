@@ -38,14 +38,14 @@ class ServiceViewSet(viewsets.ModelViewSet):
 
     list / retrieve        -> any authenticated user (AllowAny for dev)
     create / update        -> system_admin / service_dept_admin
-    destroy (soft-delete)  -> toggles status (True <-> False)
+    destroy (soft-delete)  -> toggles is_active (True <-> False)
     options_list           -> dropdown data for forms
     public_list            -> public directory (active services only)
     """
 
     serializer_class = ServiceSerializer
     pagination_class = StandardPagination
-    ordering_fields = ["code", "name", "status", "created_at", "service_department_id__name"]
+    ordering_fields = ["code", "name", "is_active", "created_at", "service_department_id__name"]
     ordering = ["-created_at", "-id"]
     
     # Actions that must remain publicly accessible (student-facing directory)
@@ -97,12 +97,16 @@ class ServiceViewSet(viewsets.ModelViewSet):
                 | Q(service_department_id__name__icontains=search)
             )
 
-        status_filter = self.request.query_params.get("status", "").strip()
+        status_filter = (
+            self.request.query_params.get("is_active")
+            or self.request.query_params.get("status")
+            or ""
+        ).strip()
         if status_filter:
             if status_filter.lower() in ("true", "1", "active"):
-                qs = qs.filter(status=True)
+                qs = qs.filter(is_active=True)
             elif status_filter.lower() in ("false", "0", "inactive"):
-                qs = qs.filter(status=False)
+                qs = qs.filter(is_active=False)
 
         dept_filter = (
             self.request.query_params.get("service_department_id") or 
@@ -153,7 +157,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
                 pass
 
         code = f"{prefix}-{str(max_seq + 1).zfill(3)}"
-        instance = serializer.save(service_department_id=dept, code=code, status=True)
+        instance = serializer.save(service_department_id=dept, code=code, is_active=True)
         AuditLog.log(
             request=self.request,
             action="CREATE",
@@ -166,22 +170,22 @@ class ServiceViewSet(viewsets.ModelViewSet):
         updated_instance = serializer.save()
         new_data = self.get_serializer(updated_instance).data
         changes = {}
-        status_changed = False
-        old_status = old_data.get('status')
-        new_status = new_data.get('status')
+        is_active_changed = False
+        old_is_active = old_data.get('is_active')
+        new_is_active = new_data.get('is_active')
         
         for key, new_value in new_data.items():
             old_value = old_data.get(key)
             if old_value != new_value:
                 changes[key] = {"old": old_value, "new": new_value}
-                if key == 'status':
-                    status_changed = True
+                if key == 'is_active':
+                    is_active_changed = True
         
-        # Log as ACTIVATE or DEACTIVATE if only status is changing
-        if status_changed and len(changes) == 1:
-            if old_status is True and new_status is False:
+        # Log as ACTIVATE or DEACTIVATE if only is_active is changing
+        if is_active_changed and len(changes) == 1:
+            if old_is_active is True and new_is_active is False:
                 action = "DEACTIVATE"
-            elif old_status is False and new_status is True:
+            elif old_is_active is False and new_is_active is True:
                 action = "ACTIVATE"
             else:
                 action = "UPDATE"
@@ -198,15 +202,15 @@ class ServiceViewSet(viewsets.ModelViewSet):
     # ── Soft-delete (toggle ACTIVE <-> INACTIVE) ─────────────────
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        old_status = instance.status
-        instance.status = not instance.status
-        action = "ACTIVATE" if instance.status else "DEACTIVATE"
-        instance.save(update_fields=['status', 'updated_at'])
+        old_is_active = instance.is_active
+        instance.is_active = not instance.is_active
+        action = "ACTIVATE" if instance.is_active else "DEACTIVATE"
+        instance.save(update_fields=['is_active', 'updated_at'])
         AuditLog.log(
             request=request,
             action=action,
             obj=instance,
-            changes={"status": {"old": old_status, "new": instance.status}},
+            changes={"is_active": {"old": old_is_active, "new": instance.is_active}},
         )
         return Response(ServiceSerializer(instance).data)
 
@@ -269,7 +273,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
     def public_list(self, request):
         qs = (
             Service.objects.select_related("service_department_id")
-            .filter(status=True)
+            .filter(is_active=True)
             .order_by("service_department__name", "code")
         )
         serializer = ServiceSerializer(qs, many=True)
@@ -283,7 +287,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
         """
         departments = ServiceDepartment.objects.filter(
             is_active=True,
-            service__status=True,
+            service__is_active=True,
         ).distinct().order_by('name')
         serializer = ServiceDirectoryDepartmentSerializer(departments, many=True)
         return Response(serializer.data)
@@ -292,9 +296,9 @@ class ServiceViewSet(viewsets.ModelViewSet):
     def detail_with_fields(self, request, pk=None):
         """
         Get full service detail with fields and documents.
-        Only if service is ENABLED (status=True).
+        Only if service is ENABLED (is_active=True).
         """
-        service = self.get_queryset().filter(pk=pk, status=True).first()
+        service = self.get_queryset().filter(pk=pk, is_active=True).first()
         if not service:
             return Response(
                 {'detail': 'Service not found or not enabled.'},
@@ -309,7 +313,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
         List departments with count of enabled services.
         """
         departments = ServiceDepartment.objects.annotate(
-            service_count=Count('service', filter=Q(service__status=True))
+            service_count=Count('service', filter=Q(service__is_active=True))
         ).filter(is_active=True, service_count__gt=0).order_by('name')
         serializer = ServiceDepartmentWithCountSerializer(departments, many=True)
         return Response(serializer.data)
@@ -326,7 +330,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
                 {'detail': 'Please provide a search query using ?q='},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        services = Service.objects.filter(status=True)
+        services = Service.objects.filter(is_active=True)
         # Use Q to search in name, code, and description (if field exists)
         q_objects = Q(name__icontains=query) | Q(code__icontains=query)
         if hasattr(Service, 'description'):
@@ -354,7 +358,7 @@ class ServiceViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         services = Service.objects.filter(
-            status=True,
+            is_active=True,
             service_department_id=dept_id
         ).order_by('name')
         serializer = ServiceSerializer(services, many=True)
@@ -760,13 +764,13 @@ class ServiceDocumentViewSet(viewsets.ModelViewSet):
 class ServiceDirectoryViewSet(GenericViewSet):
     """
     Public service directory endpoints.
-    Only returns services with status = True.
+    Only returns services with is_active = True.
     """
     permission_classes = [AllowAny]
     serializer_class = ServiceSerializer
 
     def get_queryset(self):
-        return Service.objects.filter(status=True).select_related(
+        return Service.objects.filter(is_active=True).select_related(
             'service_department_id'
         ).annotate(document_count=Count('servicedocument'))
 
@@ -777,7 +781,7 @@ class ServiceDirectoryViewSet(GenericViewSet):
         """
         departments = ServiceDepartment.objects.filter(
             is_active=True,
-            service__status=True,
+            service__is_active=True,
         ).distinct().order_by('name')
         serializer = ServiceDirectoryDepartmentSerializer(departments, many=True)
         return Response(serializer.data)
@@ -803,7 +807,7 @@ class ServiceDirectoryViewSet(GenericViewSet):
         GET /api/service-directory/departments/ - List departments with service counts.
         """
         departments = ServiceDepartment.objects.annotate(
-            service_count=Count('service', filter=Q(service__status=True))
+            service_count=Count('service', filter=Q(service__is_active=True))
         ).filter(is_active=True, service_count__gt=0).order_by('name')
         serializer = ServiceDepartmentWithCountSerializer(departments, many=True)
         return Response(serializer.data)
