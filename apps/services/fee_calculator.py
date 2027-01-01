@@ -33,6 +33,32 @@ def condition_matches(condition, answers):
     return any(value in condition_values for value in answer_values)
 
 
+def fee_summary(service):
+    """Range of possible fees for display only; not used for charging."""
+    base = Decimal(str(service.base_fee))
+    comps = list(
+        service.fee_components.filter(is_active=True)
+        .select_related("quantity_field_id")
+    )
+    if not comps:
+        return {"is_variable": False, "min": base, "max": base}
+
+    min_total, max_total = base, base
+    for component in comps:
+        amount = Decimal(str(component.amount))
+        if component.pricing_type == "FIXED":
+            max_total += amount
+            if not component.condition:
+                min_total += amount
+        elif component.pricing_type == "PER_UNIT":
+            quantity_field = component.quantity_field_id
+            options = quantity_field.options_json if quantity_field else None
+            options_count = len(options) if isinstance(options, list) else 0
+            max_total += amount * options_count
+
+    return {"is_variable": True, "min": min_total, "max": max_total}
+
+
 def calculate_fee(service, answers):
     total = Decimal(str(service.base_fee))
     lines = []

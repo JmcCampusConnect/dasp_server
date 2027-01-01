@@ -83,6 +83,22 @@ class MyRequestViewSet(viewsets.ReadOnlyModelViewSet):
 
         return qs
 
+    @action(detail=False, methods=['get'], url_path=r'number/(?P<request_number>[^/]+)')
+    def by_number(self, request, request_number=None):
+        """Return the authenticated student's request by public request number."""
+        request_obj = self.get_queryset().filter(
+            request_number=request_number
+        ).first()
+        if request_obj is None:
+            return Response(
+                {'detail': 'Request not found or you do not have permission to view it.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            MyRequestDetailSerializer(request_obj, context={'request': request}).data,
+            status=status.HTTP_200_OK,
+        )
+
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """
@@ -521,6 +537,11 @@ class StudentRequestViewSet(viewsets.GenericViewSet):
     )
     def upload_document(self, request, pk=None):
         request_obj = self.get_object()
+        if not ServiceDocument.objects.filter(service_id=request_obj.service_id).exists():
+            return Response(
+                {'detail': 'This service does not require document uploads.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if request_obj.current_status not in ('DRAFT', 'RETURNED'):
             return Response(
                 {'detail': 'Documents can only be uploaded to draft or returned requests.'},

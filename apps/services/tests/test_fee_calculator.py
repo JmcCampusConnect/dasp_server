@@ -3,7 +3,12 @@ import unittest
 from decimal import Decimal
 from types import SimpleNamespace
 
-from apps.services.fee_calculator import calculate_fee, condition_matches, to_list
+from apps.services.fee_calculator import (
+    calculate_fee,
+    condition_matches,
+    fee_summary,
+    to_list,
+)
 
 
 class FeeComponentCollection(list):
@@ -20,12 +25,23 @@ class FeeComponentCollection(list):
             components.sort(key=lambda component: getattr(component, field))
         return components
 
+    def select_related(self, *fields):
+        return self
+
 
 class FeeCalculatorTests(unittest.TestCase):
     def setUp(self):
         self.reprint_field = SimpleNamespace(id=1, conditional_logic=None)
         self.semesters_field = SimpleNamespace(
             id=2,
+            options_json=[
+                "Sem 1",
+                "Sem 2",
+                "Sem 3",
+                "Sem 4",
+                "Sem 5",
+                "Sem 6",
+            ],
             conditional_logic={
                 "depends_on_field_id": self.reprint_field.id,
                 "operator": "in",
@@ -125,6 +141,25 @@ class FeeCalculatorTests(unittest.TestCase):
                 (1, Decimal("300.00"), Decimal("300.00")),
             ],
         )
+
+    def test_variable_fee_summary_matches_coe005_range(self):
+        summary = fee_summary(self.service)
+
+        self.assertTrue(summary["is_variable"])
+        self.assertEqual(summary["min"], Decimal("0.00"))
+        self.assertEqual(summary["max"], Decimal("1500.00"))
+
+    def test_fixed_fee_summary_matches_coe001(self):
+        service = SimpleNamespace(
+            base_fee=Decimal("150.00"),
+            fee_components=FeeComponentCollection(),
+        )
+
+        summary = fee_summary(service)
+
+        self.assertFalse(summary["is_variable"])
+        self.assertEqual(summary["min"], Decimal("150.00"))
+        self.assertEqual(summary["max"], Decimal("150.00"))
 
     def test_to_list_accepts_supported_values(self):
         self.assertEqual(to_list(None), [])

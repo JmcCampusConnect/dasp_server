@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsStudent
 from apps.services.fee_calculator import calculate_fee
-from apps.services.models import Service
+from apps.services.models import Service, ServiceDocument
 
 
 class ServiceFeeQuoteView(APIView):
@@ -34,8 +34,21 @@ class ServiceFeeQuoteView(APIView):
             )
 
         total, lines = calculate_fee(service, answers)
+        requires_documents = ServiceDocument.objects.filter(
+            service_id=service,
+        ).exists()
+        requires_payment = total > 0
+        flow_steps = ["service_details", "fill_request"]
+        if requires_documents:
+            flow_steps.append("documents")
+        if requires_payment:
+            flow_steps.append("payment")
+        flow_steps.append("confirmation")
         return Response({
             "total": format(total, ".2f"),
+            "requires_documents": requires_documents,
+            "requires_payment": requires_payment,
+            "flow_steps": flow_steps,
             "lines": [
                 {
                     "label": line["label"],

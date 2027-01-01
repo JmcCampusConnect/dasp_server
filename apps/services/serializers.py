@@ -15,6 +15,7 @@ from apps.workflow.constants import (
     configure_role_action,
 )
 from apps.audit.models import AuditLog
+from apps.services.fee_calculator import fee_summary
 
 
 class ServiceDepartmentRefSerializer(serializers.ModelSerializer):
@@ -495,9 +496,26 @@ class WorkflowStepSerializer(serializers.ModelSerializer):
 
 class ServiceDirectoryServiceSerializer(ServiceSerializer):
     document_count = serializers.IntegerField(read_only=True)
+    fee_summary = serializers.SerializerMethodField()
+    requires_documents = serializers.SerializerMethodField()
 
     class Meta(ServiceSerializer.Meta):
-        fields = ServiceSerializer.Meta.fields + ['document_count']
+        fields = ServiceSerializer.Meta.fields + [
+            'document_count',
+            'fee_summary',
+            'requires_documents',
+        ]
+
+    def get_fee_summary(self, obj):
+        summary = fee_summary(obj)
+        return {
+            "is_variable": summary["is_variable"],
+            "min": str(summary["min"]),
+            "max": str(summary["max"]),
+        }
+
+    def get_requires_documents(self, obj):
+        return obj.servicedocument_set.exists()
 
 
 class ServiceDirectoryDepartmentSerializer(serializers.ModelSerializer):
@@ -511,6 +529,8 @@ class ServiceDirectoryDepartmentSerializer(serializers.ModelSerializer):
     def get_services(self, obj):
         enabled_services = obj.service_set.filter(is_active=True).annotate(
             document_count=Count('servicedocument')
+        ).prefetch_related(
+            'fee_components__quantity_field_id'
         ).order_by('name')
         return ServiceDirectoryServiceSerializer(enabled_services, many=True).data
 
@@ -519,9 +539,55 @@ class ServiceDetailSerializer(ServiceSerializer):
     """Full service detail including fields and documents, and workflow steps."""
     documents = serializers.SerializerMethodField()
     workflow_steps = serializers.SerializerMethodField()
+    fee_summary = serializers.SerializerMethodField()
+    fee_components = serializers.SerializerMethodField()
+    requires_documents = serializers.SerializerMethodField()
+    flow_steps = serializers.SerializerMethodField()
 
     class Meta(ServiceSerializer.Meta):
-        fields = ServiceSerializer.Meta.fields + ['documents', 'description', 'workflow_steps']
+        fields = ServiceSerializer.Meta.fields + [
+            'documents',
+            'description',
+            'workflow_steps',
+            'fee_summary',
+            'fee_components',
+            'requires_documents',
+            'flow_steps',
+        ]
+
+    def get_fee_summary(self, obj):
+        summary = fee_summary(obj)
+        return {
+            "is_variable": summary["is_variable"],
+            "min": str(summary["min"]),
+            "max": str(summary["max"]),
+        }
+
+    def get_fee_components(self, obj):
+        return [
+            {
+                "label": component.label,
+                "pricing_type": component.pricing_type,
+                "amount": str(component.amount),
+            }
+            for component in obj.fee_components.filter(is_active=True).order_by(
+                "display_order",
+                "id",
+            )
+        ]
+
+    def get_requires_documents(self, obj):
+        return obj.servicedocument_set.exists()
+
+    def get_flow_steps(self, obj):
+        summary = fee_summary(obj)
+        steps = ["service_details", "fill_request"]
+        if self.get_requires_documents(obj):
+            steps.append("documents")
+        if summary["max"] > 0:
+            steps.append("payment")
+        steps.append("confirmation")
+        return steps
 
     def get_documents(self, obj):
         docs = ServiceDocument.objects.filter(service_id=obj).order_by('document_name')

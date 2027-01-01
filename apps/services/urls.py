@@ -37,6 +37,7 @@ urlpatterns = [
     
     # Service Directory
     path("service-directory/", ServiceDirectoryViewSet.as_view({'get': 'list_directory'}), name="service-directory-list"),
+    path("service-directory/code/<str:service_code>/detail/", ServiceDirectoryViewSet.as_view({'get': 'detail_by_code'}), name="service-directory-detail-by-code"),
     path("service-directory/<int:pk>/detail/", ServiceDirectoryViewSet.as_view({'get': 'detail_with_fields'}), name="service-directory-detail"),
     path("service-directory/departments/", ServiceDirectoryViewSet.as_view({'get': 'department_list'}), name="service-directory-departments"),
     path("service-directory/search/", ServiceDirectoryViewSet.as_view({'get': 'search'}), name="service-directory-search"),

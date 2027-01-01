@@ -772,6 +772,8 @@ class ServiceDirectoryViewSet(GenericViewSet):
     def get_queryset(self):
         return Service.objects.filter(is_active=True).select_related(
             'service_department_id'
+        ).prefetch_related(
+            'fee_components__quantity_field_id'
         ).annotate(document_count=Count('servicedocument'))
 
     @action(detail=False, methods=['get'], url_path='')
@@ -793,6 +795,18 @@ class ServiceDirectoryViewSet(GenericViewSet):
         """
         try:
             service = self.get_queryset().get(pk=pk)
+        except Service.DoesNotExist:
+            return Response(
+                {'detail': 'Service not found or not enabled.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        serializer = ServiceDetailSerializer(service)
+        return Response(serializer.data)
+
+    def detail_by_code(self, request, service_code=None):
+        """GET service detail using its public service code."""
+        try:
+            service = self.get_queryset().get(code=service_code)
         except Service.DoesNotExist:
             return Response(
                 {'detail': 'Service not found or not enabled.'},
