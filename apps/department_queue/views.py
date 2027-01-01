@@ -4,16 +4,16 @@ Department Queue — Views
 Implements the staff-facing service request queue management API.
 
 Endpoint summary:
-  GET    /api/department-queue/                         List requests for user's dept/role
-  GET    /api/department-queue/{id}/                    Full request detail
-  PATCH  /api/department-queue/{id}/documents/{doc_id}/ Verify / reject a document
-  POST   /api/department-queue/{id}/forward/            Forward to next workflow step
-  POST   /api/department-queue/{id}/return/             Return to student for correction
-  POST   /api/department-queue/{id}/complete/           Advance from completion to issuance
-  POST   /api/department-queue/{id}/issue/              Issue the completed request
-  GET    /api/department-queue/{id}/history/            Chronological workflow history
-  GET    /api/department-queue/{id}/documents/{doc_id}/view/
-  GET    /api/department-queue/{id}/documents/{doc_id}/download/
+    GET    /api/department-queue/                         List requests for user's dept/role
+    GET    /api/department-queue/{id}/                    Full request detail
+    PATCH  /api/department-queue/{id}/documents/{doc_id}/ Verify / reject a document
+    POST   /api/department-queue/{id}/forward/            Forward to next workflow step
+    POST   /api/department-queue/{id}/return/             Return to student for correction
+    POST   /api/department-queue/{id}/complete/           Advance from completion to issuance
+    POST   /api/department-queue/{id}/issue/              Issue the completed request
+    GET    /api/department-queue/{id}/history/            Chronological workflow history
+    GET    /api/department-queue/{id}/documents/{doc_id}/view/
+    GET    /api/department-queue/{id}/documents/{doc_id}/download/
 """
 import logging
 import mimetypes
@@ -71,7 +71,6 @@ logger = logging.getLogger(__name__)
 # validation — BOTH constraints must be satisfied before an action proceeds.
 
 _TRANSITION_RULES = {
-    # action           : set of request statuses from which the action is valid
     AllowedActions.FORWARD:  {
         RequestStatuses.SUBMITTED,
         RequestStatuses.VERIFIED,
@@ -354,8 +353,11 @@ class DeptQueueViewSet(GenericViewSet):
 
         # Service filter
         service_param = request.query_params.get('service', '').strip()
-        if service_param and service_param.isdigit():
-            qs = qs.filter(service_id=int(service_param))
+        if service_param:
+            if service_param.isdigit():
+                qs = qs.filter(service_id=int(service_param))
+            else:
+                qs = qs.filter(service_id__code__iexact=service_param)
 
         # Apply DRF search and ordering filters
         for backend in self.filter_backends:
