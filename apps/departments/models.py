@@ -32,7 +32,7 @@ class AcademicDepartment(models.Model):
     STREAM_CHOICES = (
         ('SFM', 'SFM'),
         ('SFW', 'SFW'),
-        ('Aided', 'Aided'),
+        ('AIDED', 'Aided'),
     )
 
     id = models.BigAutoField(primary_key=True)

@@ -133,7 +133,7 @@ class StudentSerializer(serializers.ModelSerializer):
         if lookup in {'SFM', 'SFW'}:
             return lookup
 
-        raise serializers.ValidationError('Stream must be one of SFM, SFW, or Aided.')
+        raise serializers.ValidationError('Stream must be one of SFM, SFW, or AIDED.')
 
     def validate_register_number(self, value):
         value = str(value).strip()
@@ -253,7 +253,4 @@ class StudentSerializer(serializers.ModelSerializer):
         return instance
 
     def to_representation(self, instance):
-        data = super().to_representation(instance)
-        if data.get('stream') and str(data['stream']).upper() == 'AIDED':
-            data['stream'] = 'Aided'
-        return data
+        return super().to_representation(instance)

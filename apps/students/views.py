@@ -254,7 +254,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         if lookup in {'SFM', 'SFW'}:
             return lookup
 
-        raise ValueError('Stream must be one of: SFM, SFW, Aided.')
+        raise ValueError('Stream must be one of: SFM, SFW, AIDED.')
 
     @staticmethod
     def _normalize_program_type(value):
@@ -442,7 +442,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 student.year_of_admission,
                 student.dob.strftime('%d-%m-%Y') if student.dob else '',
                 student.section or '',
-                'Aided' if str(student.stream).upper() == 'AIDED' else student.stream,
+                student.stream,
                 student.mobile_number,
                 'Active' if student.status else 'Inactive',
             ])

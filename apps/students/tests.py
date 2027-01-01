@@ -32,7 +32,7 @@ class StudentSerializerDepartmentTests(TestCase):
         )
         self.aided_department = AcademicDepartment.objects.create(
             code='CSE',
-            stream='Aided',
+            stream='AIDED',
             degree='B.Sc',
             branch='Computer Science',
             type='UG',
@@ -94,7 +94,7 @@ class StudentSerializerDepartmentTests(TestCase):
                 'name': 'Aided Student',
                 'year_of_admission': '2026',
                 'dob': '01-01-2006',
-                'stream': 'Aided',
+                'stream': 'AIDED',
                 'mobile_number': '9876543211',
                 'status': True,
                 'email': 'aided.student@example.com',
@@ -337,7 +337,7 @@ class StudentSerializerDepartmentTests(TestCase):
         )
         updated_aided_department = AcademicDepartment.objects.create(
             code='MTH',
-            stream='Aided',
+            stream='AIDED',
             degree='B.Sc',
             branch='Mathematics',
             type='UG',
@@ -351,7 +351,7 @@ class StudentSerializerDepartmentTests(TestCase):
                 'name': 'Sync Student',
                 'year_of_admission': '2026',
                 'dob': '01-01-2006',
-                'stream': 'Aided',
+                'stream': 'AIDED',
                 'mobile_number': '9876543212',
                 'status': False,
                 'academic_department_id': updated_department.id,
@@ -592,7 +592,7 @@ class StudentExcelExportTests(TestCase):
 
         self.ug_dept = AcademicDepartment.objects.create(
             code='UCS',
-            stream='Aided',
+            stream='AIDED',
             degree='B.Sc.',
             branch='Computer Science',
             type='UG',
@@ -714,7 +714,7 @@ class StudentExcelExportTests(TestCase):
                 '2024',
                 '12-05-2005',
                 'A',
-                'Aided',
+                'AIDED',
                 '9876543210',
                 'Active',
             ),
@@ -763,7 +763,7 @@ class StudentExcelImportTests(TestCase):
 
         self.ug_aided_dept = AcademicDepartment.objects.create(
             code='UCS',
-            stream='Aided',
+            stream='AIDED',
             degree='B.Sc.',
             branch='Computer Science',
             type='UG',
@@ -1078,7 +1078,7 @@ class StudentExcelImportTests(TestCase):
                 '2024',
                 '01-02-2005',
                 'A',
-                'Aided',
+                'AIDED',
                 '9876543233',
             ],
         ])

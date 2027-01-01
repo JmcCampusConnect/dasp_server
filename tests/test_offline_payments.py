@@ -43,7 +43,7 @@ class OfflinePaymentFlowTestCase(TestCase):
         )
         academic_department = AcademicDepartment.objects.create(
             code="PAY-TEST",
-            stream="Aided",
+            stream="AIDED",
             degree="B.Sc.",
             branch="Computer Science",
             type="UG",
