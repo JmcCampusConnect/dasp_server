@@ -36,6 +36,23 @@ def send_workflow_notification(
         return
 
     try:
+        from apps.notifications.in_app_service import (
+            schedule_in_app_workflow_notification,
+        )
+
+        schedule_in_app_workflow_notification(
+            request_obj,
+            content_key,
+            history_obj=history_obj,
+        )
+    except Exception:
+        logger.exception(
+            "send_workflow_notification: failed to schedule in-app notification for request %s, content_key %s",
+            getattr(request_obj, "id", None),
+            content_key,
+        )
+
+    try:
         schedule_notification_dispatch(
             request_obj=request_obj,
             content_key=content_key,

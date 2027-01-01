@@ -31,6 +31,23 @@ This reference describes the application models currently declared in `apps/*/mo
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
+### `UserSession` — table `user_session`
+
+| Field | Type | Options / meaning |
+|---|---|---|
+| `id` | `BigAutoField` | Primary key |
+| `session_id` | `UUIDField` | Unique; default `uuid.uuid4`; `editable=False` |
+| `user_id` | `ForeignKey → User` | Required; `db_column="user_id"`; `on_delete=CASCADE`; reverse name `sessions` |
+| `tab_id_hash` | `CharField(64)` | |
+| `refresh_token_hash` | `CharField(64)` | Unique |
+| `previous_refresh_token_hash` | `CharField(64)` | `blank=True`; default `""` |
+| `refresh_expires_at` | `DateTimeField` | |
+| `absolute_expires_at` | `DateTimeField` | |
+| `revoked_at` | `DateTimeField` | `null=True`, `blank=True` |
+| `created_at` | `DateTimeField` | `auto_now_add=True` |
+
+Indexes: (`user_id`, `revoked_at`), `previous_refresh_token_hash`, and `absolute_expires_at`.
+
 ## Departments (`departments`)
 
 ### `ServiceDepartment` — table `service_department`
@@ -40,8 +57,7 @@ This reference describes the application models currently declared in `apps/*/mo
 | `id` | `BigAutoField` | Primary key |
 | `code` | `CharField(20)` | Unique |
 | `name` | `CharField(150)` | |
-| `hod_user_id` | `ForeignKey → User` | `null=True`, `blank=True`; `db_column="hod_user_id"`; `on_delete=RESTRICT` |
-| `status` | `BooleanField` | Default `True` |
+| `is_active` | `BooleanField` | Default `True` |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
@@ -56,7 +72,7 @@ This reference describes the application models currently declared in `apps/*/mo
 | `branch` | `CharField(100)` | |
 | `type` | `CharField(100)` | Choices: `UG`, `PG` |
 | `category` | `CharField(100)` | Choices: `ARTS`, `SCIENCE` |
-| `status` | `CharField(10)` | Choices: `active`, `inactive`; default `active` |
+| `is_active` | `BooleanField` | Default `True` |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
@@ -95,7 +111,7 @@ Constraints and ordering: unique together on (`code`, `stream`); index on (`type
 | `base_fee` | `DecimalField(10, 2)` | Default `0` |
 | `sla_days` | `SmallIntegerField` | Default `7` |
 | `description` | `TextField` | `null=True`, `blank=True` |
-| `status` | `BooleanField` | Default `True` |
+| `is_active` | `BooleanField` | Default `True` |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
@@ -114,6 +130,24 @@ Constraints and ordering: unique together on (`code`, `stream`); index on (`type
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
+### `ServiceFeeComponent` — table `service_fee_component`
+
+| Field | Type | Options / meaning |
+|---|---|---|
+| `id` | `BigAutoField` | Primary key |
+| `service_id` | `ForeignKey → Service` | Required; `db_column="service_id"`; `on_delete=CASCADE`; reverse name `fee_components` |
+| `label` | `CharField(150)` | |
+| `pricing_type` | `CharField(20)` | Choices: `FIXED`, `PER_UNIT`; default `FIXED` |
+| `amount` | `DecimalField(10, 2)` | |
+| `quantity_field_id` | `ForeignKey → ServiceField` | `null=True`, `blank=True`; `db_column="quantity_field_id"`; `on_delete=RESTRICT`; no reverse relation |
+| `condition` | `JSONField` | `null=True`, `blank=True` |
+| `display_order` | `SmallIntegerField` | Default `0` |
+| `is_active` | `BooleanField` | Default `True` |
+| `created_at` | `DateTimeField` | `auto_now_add=True` |
+| `updated_at` | `DateTimeField` | `auto_now=True` |
+
+Ordering: `display_order`, `id`. Model validation requires a quantity field for `PER_UNIT`, disallows one for `FIXED`, requires any quantity field to belong to the same service, and disallows negative amounts.
+
 ### `ServiceDocument` — table `service_document`
 
 | Field | Type | Options / meaning |
@@ -123,10 +157,11 @@ Constraints and ordering: unique together on (`code`, `stream`); index on (`type
 | `document_name` | `CharField(150)` | |
 | `is_mandatory` | `BooleanField` | Default `True` |
 | `group_key` | `CharField(50)` | `null=True`, `blank=True`; optional group key for “Any One Required” document alternatives |
+| `group_name` | `CharField(150)` | `null=True`, `blank=True`; optional display name for the group |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
-Constraints and behavior: index on (`service_id`, `group_key`); `group_key` is normalized to lowercase/trimmed text and cannot be an empty string. When `group_key` is set, `is_mandatory` is automatically stored as `False`; the service document must instead be satisfied by uploading at least one document from that group. Check constraints require a non-empty key to equal the database lowercase form of itself.
+Constraints and behavior: index on (`service_id`, `group_key`); check constraints disallow an empty `group_key` and require it to be lowercase. On save, a truthy key is stripped and lowercased; a non-empty normalized key sets `is_mandatory=False`. A falsey key becomes `NULL` and clears `group_name`.
 
 ## Requests (`requests`)
 
@@ -157,6 +192,19 @@ Indexes: (`student_id`, `current_status`) and (`service_id`, `current_status`).
 | `field_value` | `TextField` | `null=True`, `blank=True` |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
+
+### `RequestFeeLine` — table `request_fee_line`
+
+| Field | Type | Options / meaning |
+|---|---|---|
+| `id` | `BigAutoField` | Primary key |
+| `request_id` | `ForeignKey → Request` | Required; `db_column="request_id"`; `on_delete=CASCADE`; reverse name `fee_lines` |
+| `component_id` | `ForeignKey → ServiceFeeComponent` | `null=True`; `db_column="component_id"`; `on_delete=SET_NULL`; no reverse relation |
+| `label` | `CharField(150)` | |
+| `quantity` | `SmallIntegerField` | Default `1` |
+| `unit_amount` | `DecimalField(10, 2)` | |
+| `line_total` | `DecimalField(10, 2)` | |
+| `created_at` | `DateTimeField` | `auto_now_add=True` |
 
 ## Documents (`documents`)
 
@@ -215,7 +263,7 @@ Index: (`request_id`, `action_at`).
 | `id` | `BigAutoField` | Primary key |
 | `request_id` | `OneToOneField → Request` | Required; `db_column="request_id"`; `on_delete=RESTRICT` |
 | `amount` | `DecimalField(10, 2)` | |
-| `payment_status` | `CharField(20)` | Choices: `Pending`, `Success`, `Issue`; default `Pending` |
+| `payment_status` | `CharField(20)` | Choices: `PENDING`, `SUCCESS`, `ISSUE`; default `PENDING` |
 | `amount_received` | `DecimalField(10, 2)` | `null=True`, `blank=True` |
 | `payment_date` | `DateField` | `null=True`, `blank=True` |
 | `receipt_number` | `CharField(100)` | `null=True`, `blank=True` |
@@ -252,44 +300,36 @@ Index: (`payment`, `acted_at`). Conditional uniqueness: non-empty `receipt_numbe
 | Field | Type | Options / meaning |
 |---|---|---|
 | `id` | `BigAutoField` | Primary key |
-| `name` | `CharField(150)` | `blank=True`; default `""` |
+| `name` | `CharField(150)` | Unique |
 | `description` | `TextField` | `blank=True`; default `""` |
-| `event_code` | `CharField(40)` | |
-| `channel` | `CharField(10)` | Choices: `EMAIL`, `IN_APP`; default `EMAIL` |
+| `channel` | `CharField(10)` | Choices: `EMAIL`, `SMS`; default `EMAIL` |
 | `subject` | `CharField(200)` | `blank=True`; default `""` |
 | `template_body` | `TextField` | |
 | `is_active` | `BooleanField` | Default `True` |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
 | `updated_at` | `DateTimeField` | `auto_now=True` |
 
-Constraint and ordering: unique together on (`event_code`, `channel`); ordered by `event_code`, `channel`.
+Ordering: `name`, `id`.
 
-### `Notification` — table `notification`
+### `InAppNotification` — table `in_app_notification`
 
 | Field | Type | Options / meaning |
 |---|---|---|
 | `id` | `BigAutoField` | Primary key |
-| `request_id` | `ForeignKey → Request` | `null=True`, `blank=True`; `db_column="request_id"`; `on_delete=SET_NULL`; reverse name `notifications` |
-| `user_id` | `ForeignKey → User` | `null=True`, `blank=True`; `db_column="user_id"`; `on_delete=SET_NULL`; reverse name `notifications` |
-| `channel` | `CharField(10)` | Choices: `EMAIL`, `IN_APP`; default `EMAIL` |
-| `template_id` | `ForeignKey → NotificationTemplate` | `null=True`, `blank=True`; `db_column="template_id"`; `on_delete=SET_NULL`; reverse name `notifications` |
-| `recipient_email` | `EmailField(255)` | `blank=True`; default `""` |
-| `subject` | `CharField(200)` | `blank=True`; default `""` |
+| `recipient_id` | `ForeignKey → User` | Required; `db_column="recipient_id"`; `on_delete=CASCADE`; reverse name `in_app_notifications` |
+| `request_id` | `ForeignKey → Request` | `null=True`, `blank=True`; `db_column="request_id"`; `on_delete=CASCADE`; reverse name `in_app_notifications` |
+| `event_identifier` | `CharField(100)` | Source event identifier |
+| `category` | `CharField(10)` | Choices: `DIRECT`, `UPDATE` |
+| `actor_name` | `CharField(150)` | Sender display name |
+| `verb` | `CharField(100)` | Action text |
+| `title` | `CharField(200)` | Notification heading |
+| `status_label` | `CharField(60)` | `blank=True`; default `""` |
 | `message` | `TextField` | `blank=True`; default `""` |
-| `status` | `CharField(20)` | Choices: `QUEUED`, `SENDING`, `SENT`, `DELIVERED`, `FAILED`, `UNCERTAIN`; default `QUEUED` |
-| `delivery_error` | `TextField` | `blank=True`; default `""` |
-| `retry_count` | `PositiveSmallIntegerField` | Default `0` |
-| `provider_message_id` | `CharField(255)` | `blank=True`; default `""` |
-| `event_identifier` | `CharField(100)` | `null=True`, `blank=True`; indexed |
-| `event_code` | `CharField(50)` | `blank=True`; default `""` |
-| `request_number_snapshot` | `CharField(50)` | `blank=True`; default `""` |
-| `is_test` | `BooleanField` | Default `False` |
-| `last_attempt_at` | `DateTimeField` | `null=True`, `blank=True` |
-| `sent_at` | `DateTimeField` | `null=True`, `blank=True` |
+| `requires_action` | `BooleanField` | Default `False` |
+| `read_at` | `DateTimeField` | `null=True`, `blank=True`; `NULL` means unread |
 | `created_at` | `DateTimeField` | `auto_now_add=True` |
-| `updated_at` | `DateTimeField` | `auto_now=True` |
 
-Indexes: `request_id`, `status`, `created_at`, and `event_code`. Conditional uniqueness: (`event_identifier`, `channel`) is unique for non-test notifications when `event_identifier` is neither `NULL` nor empty. Ordered newest first by `created_at`.
+Unique together on (`recipient_id`, `event_identifier`); index on (`recipient_id`, `read_at`). Stored independently from email notification history.
 
 ## Audit (`audit`)
 
@@ -302,7 +342,7 @@ Indexes: `request_id`, `status`, `created_at`, and `event_code`. Conditional uni
 | `model_name` | `CharField(100)` | `null=True`, `blank=True` |
 | `object_id` | `CharField(100)` | `null=True`, `blank=True` |
 | `object_repr` | `CharField(200)` | `blank=True` |
-| `action` | `CharField(50)` | Choices: `CREATE`, `UPDATE`, `ACTIVATE`, `DEACTIVATE`, `DELETE`, `VIEW`, `LOGIN`, `LOGOUT`, `UPLOAD`, `EXPORT`, `IMPORT` |
+| `action` | `CharField(50)` | Choices: `CREATE`, `UPDATE`, `ACTIVATE`, `DEACTIVATE`, `DELETE`, `VIEW`, `LOGIN`, `LOGOUT`, `LOGOUT_ALL`, `REFRESH`, `REFRESH_REUSE_DETECTED`, `SESSION_REVOKED`, `UPLOAD`, `EXPORT`, `IMPORT` |
 | `changes` | `JSONField` | Default `{}`; `blank=True` |
 | `user_id` | `CharField(100)` | `null=True`, `blank=True`; stored identifier, not a foreign key |
 | `user_name` | `CharField(200)` | `null=True`, `blank=True` |
@@ -319,17 +359,21 @@ Indexes: `created_at`, `model_name`, `user_id`, and `action`. Ordered newest fir
 |---|---|---|---|
 | `User.role_id` | many-to-one | `Role` | `RESTRICT` |
 | `User.service_department_id` | many-to-one, optional | `ServiceDepartment` | `RESTRICT` |
-| `ServiceDepartment.hod_user_id` | many-to-one, optional | `User` | `RESTRICT` |
+| `UserSession.user_id` | many-to-one | `User` | `CASCADE` |
 | `Student.user_id` | one-to-one | `User` | `RESTRICT` |
 | `Student.academic_department_id` | many-to-one | `AcademicDepartment` | `RESTRICT` |
 | `Service.service_department_id` | many-to-one | `ServiceDepartment` | `RESTRICT` |
 | `ServiceField.service_id` | many-to-one | `Service` | `CASCADE` |
+| `ServiceFeeComponent.service_id` | many-to-one | `Service` | `CASCADE` |
+| `ServiceFeeComponent.quantity_field_id` | many-to-one, optional | `ServiceField` | `RESTRICT` |
 | `ServiceDocument.service_id` | many-to-one | `Service` | `CASCADE` |
 | `Request.student_id` | many-to-one | `Student` | `RESTRICT` |
 | `Request.service_id` | many-to-one | `Service` | `RESTRICT` |
 | `Request.current_step_id` | many-to-one, optional | `WorkflowStep` | `RESTRICT` |
 | `RequestFieldValue.request_id` | many-to-one | `Request` | `CASCADE` |
 | `RequestFieldValue.field_id` | many-to-one | `ServiceField` | `RESTRICT` |
+| `RequestFeeLine.request_id` | many-to-one | `Request` | `CASCADE` |
+| `RequestFeeLine.component_id` | many-to-one, optional | `ServiceFeeComponent` | `SET_NULL` |
 | `Document.request_id` | many-to-one | `Request` | `CASCADE` |
 | `Document.service_document_id` | many-to-one | `ServiceDocument` | `RESTRICT` |
 | `WorkflowStep.service_id` | many-to-one | `Service` | `CASCADE` |
@@ -342,14 +386,13 @@ Indexes: `created_at`, `model_name`, `user_id`, and `action`. Ordered newest fir
 | `PaymentVerificationLog.payment` | many-to-one | `Payment` | `RESTRICT` |
 | `PaymentVerificationLog.request` | many-to-one | `Request` | `RESTRICT` |
 | `PaymentVerificationLog.acted_by` | many-to-one | `User` | `RESTRICT` |
-| `Notification.request_id` | many-to-one, optional | `Request` | `SET_NULL` |
-| `Notification.user_id` | many-to-one, optional | `User` | `SET_NULL` |
-| `Notification.template_id` | many-to-one, optional | `NotificationTemplate` | `SET_NULL` |
+| `InAppNotification.recipient_id` | many-to-one | `User` | `CASCADE` |
+| `InAppNotification.request_id` | many-to-one, optional | `Request` | `CASCADE` |
 
 `RESTRICT` prevents deletion while referenced; `CASCADE` deletes related rows; `SET_NULL` preserves the referencing row and clears its nullable FK. A many-to-one relation permits multiple source rows to reference one target.
 
 ## Scope Notes
 
-- The application defines 17 model classes in the apps listed above. The `reports`, `profile`, `department_queue`, and `dashboard` apps currently declare no models.
+- The application defines 21 model classes in the apps listed above. The `reports`, `profile`, `department_queue`, and `dashboard` apps currently declare no models.
 - Django framework-owned models (for example auth permissions, sessions, and token blacklist tables) are not included.
 - `apps.students.fields.EncryptedTextField` is a custom `TextField` subclass, but no current model field uses it.
