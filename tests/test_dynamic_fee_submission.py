@@ -29,7 +29,7 @@ class DynamicFeeSubmissionTests(TestCase):
         )
         academic_department = AcademicDepartment.objects.create(
             code="DYNAMIC-FEE",
-            stream="Aided",
+            stream="AIDED",
             degree="B.Sc.",
             branch="Computer Science",
             type="UG",

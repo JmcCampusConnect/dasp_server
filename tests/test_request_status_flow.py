@@ -30,7 +30,7 @@ class RequestStatusFlowTestCase(TestCase):
         self.staff = staff
         academic_department = AcademicDepartment.objects.create(
             code="STATUS-TEST",
-            stream="Aided",
+            stream="AIDED",
             degree="B.Sc.",
             branch="Computer Science",
             type="UG",

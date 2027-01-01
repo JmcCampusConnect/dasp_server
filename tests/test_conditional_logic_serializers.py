@@ -21,7 +21,7 @@ class ConditionalLogicSerializerTestCase(TestCase):
             defaults={
                 "degree": "M.C.A.",
                 "branch": "COMPUTER APPLICATIONS",
-                "stream": "Aided",
+                "stream": "AIDED",
             },
         )
         svc_dept, _ = ServiceDepartment.objects.get_or_create(
@@ -43,7 +43,7 @@ class ConditionalLogicSerializerTestCase(TestCase):
             academic_department_id=acad_dept,
             mobile_number="9999999999",
             year_of_admission="2024",
-            stream="Aided",
+            stream="AIDED",
         )
 
         cls.staff_user = User.objects.create(

@@ -27,7 +27,7 @@ class ProfileAPITestBase(TestCase):
         self.staff_role = Role.objects.create(name="SERVICE_DEPT_STAFF")
 
         self.academic_dept = AcademicDepartment.objects.create(
-            code="MCA", stream="Aided", degree="M.C.A.",
+            code="MCA", stream="AIDED", degree="M.C.A.",
             branch="Computer Applications", type="PG", category="SCIENCE",
         )
         self.service_dept = ServiceDepartment.objects.create(

@@ -522,6 +522,12 @@ class StudentRequestViewSet(viewsets.GenericViewSet):
                 remarks='Application resubmitted after revision.',
             )
 
+            from apps.notifications.in_app_service import (
+                mark_request_action_notifications_read,
+            )
+
+            mark_request_action_notifications_read(locked_request, at=now)
+
             from apps.department_queue.notification_service import (
                 send_workflow_notification,
             )

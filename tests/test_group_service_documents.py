@@ -49,7 +49,7 @@ class GroupServiceDocumentTests(TestCase):
 
         self.academic_dept = AcademicDepartment.objects.create(
             code="GRP-ACAD",
-            stream="Aided",
+            stream="AIDED",
             degree="B.Sc.",
             branch="Computer Science",
             type="UG",
