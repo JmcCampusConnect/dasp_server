@@ -16,6 +16,7 @@ from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.role_constants import Roles
 from common.pagination import StandardPagination
 from apps.documents.models import Document
 from apps.payments.models import Payment, PaymentStatuses
@@ -80,6 +81,16 @@ class MyRequestViewSet(viewsets.ReadOnlyModelViewSet):
         status_param = self.request.query_params.get('status')
         if status_param and status_param.strip().upper() != 'ALL':
             qs = qs.filter(current_status__iexact=status_param.strip())
+
+        department_id = self.request.query_params.get('department')
+        if (
+            user.role_name == Roles.STUDENT
+            and department_id
+            and department_id.isdigit()
+        ):
+            qs = qs.filter(
+                service_id__service_department_id_id=int(department_id)
+            )
 
         return qs
 
