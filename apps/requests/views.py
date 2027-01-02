@@ -8,6 +8,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.http import FileResponse
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
@@ -91,6 +92,24 @@ class MyRequestViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(
                 service_id__service_department_id_id=int(department_id)
             )
+
+        submitted_after = self.request.query_params.get('submitted_after')
+        if submitted_after:
+            parsed_after = parse_date(submitted_after)
+            if not parsed_after:
+                raise ValidationError(
+                    {'submitted_after': 'Use a valid ISO date (YYYY-MM-DD).'}
+                )
+            qs = qs.filter(submitted_at__date__gte=parsed_after)
+
+        submitted_before = self.request.query_params.get('submitted_before')
+        if submitted_before:
+            parsed_before = parse_date(submitted_before)
+            if not parsed_before:
+                raise ValidationError(
+                    {'submitted_before': 'Use a valid ISO date (YYYY-MM-DD).'}
+                )
+            qs = qs.filter(submitted_at__date__lte=parsed_before)
 
         return qs
 
